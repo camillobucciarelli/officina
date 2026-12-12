@@ -13,9 +13,9 @@ Workflow GitHub Actions condivisi da copista, postino e custode
 ### Contratto del repo chiamante
 
 - `.fvmrc` alla radice: è l'unica fonte della versione di Flutter.
-- `tool/ci/codegen.sh` (facoltativo, eseguibile): rigenera il codice. Se dopo resta un diff, il job fallisce.
+- `tool/ci/codegen.sh` (facoltativo, eseguibile): rigenera il codice. Se dopo `git status --porcelain` non è vuoto (file modificati, nuovi o in stage), il job fallisce.
 - `tool/ci/test.sh` (facoltativo, eseguibile): sostituisce `flutter test`. Riceve `--exclude-tags golden` oppure `--tags golden` e deve inoltrarli a `flutter test`.
-- I test golden portano il tag `golden`. Se nessun file sotto `test/` o `packages/*/test/` lo contiene, il job `golden` passa con un avviso.
+- I test golden portano il tag `golden`. Se il test runner non trova test con quel tag (exit 79, "No tests ran"), il job `golden` passa con un avviso; ogni altro exit non zero lo fa fallire.
 
 ### Esempio di chiamata
 

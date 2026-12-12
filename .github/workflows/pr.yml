@@ -34,11 +34,11 @@ jobs:
             exit 0
           fi
           tool/ci/codegen.sh
-          # ponytail: git diff non vede i file generati nuovi e mai tracciati; passare a `git status --porcelain` se serve.
-          git diff --exit-code || {
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
             echo "::error::Il codice generato non è committato: esegui tool/ci/codegen.sh e committa il risultato."
             exit 1
-          }
+          fi
       - run: flutter analyze --fatal-infos
 
   test:
@@ -74,17 +74,18 @@ jobs:
       - run: flutter pub get
       - name: Test golden
         run: |
-          # `flutter test --tags golden` può fallire se nessun test porta il tag.
-          # ponytail: grep ingenuo sulla stringa 'golden' tra apici; basta un tag dichiarato altrove per sbagliarlo.
-          if ! grep -rqE "['\"]golden['\"]" test packages/*/test 2>/dev/null; then
+          # Il test runner seleziona i test: exit 79 = "No tests ran" (nessun test con il tag), non è un errore.
+          rc=0
+          if [ -f tool/ci/test.sh ]; then
+            tool/ci/test.sh --tags golden || rc=$?
+          else
+            flutter test --test-randomize-ordering-seed=random --tags golden || rc=$?
+          fi
+          if [ "$rc" -eq 79 ]; then
             echo "::notice::Nessun test con il tag golden: niente da confrontare."
             exit 0
           fi
-          if [ -f tool/ci/test.sh ]; then
-            tool/ci/test.sh --tags golden
-          else
-            flutter test --test-randomize-ordering-seed=random --tags golden
-          fi
+          exit "$rc"
 
   sicurezza:
     runs-on: ubuntu-latest
