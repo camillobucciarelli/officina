@@ -4,6 +4,11 @@ name: Gate PR
 
 on:
   workflow_call:
+    inputs:
+      golden-runs-on:
+        description: 'Runner del job golden, come stringa JSON (es. ''["self-hosted","macOS"]'' per un Mac self-hosted nelle app private). I PNG di riferimento nascono su macOS.'
+        type: string
+        default: '"macos-15"'
 
 permissions:
   contents: read
@@ -11,6 +16,7 @@ permissions:
 jobs:
   controlli:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Versione da .fvmrc, unica fonte: la action lo legge direttamente (jq '.flutter').
@@ -37,6 +43,7 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -55,7 +62,8 @@ jobs:
 
   # I PNG di riferimento nascono su macOS: su Linux i font si rasterizzano diversamente.
   golden:
-    runs-on: macos-15
+    runs-on: ${{ fromJSON(inputs.golden-runs-on) }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -80,6 +88,7 @@ jobs:
 
   sicurezza:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read # gitleaks elenca i commit della PR via API

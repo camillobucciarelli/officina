@@ -3,7 +3,7 @@ Workflow GitHub Actions condivisi da copista, postino e custode
 
 ## Gate PR (`pr.yml`)
 
-`.github/workflows/pr.yml` è il Gate PR riusabile delle app Flutter: si chiama con `workflow_call`, senza input e senza secret, e lavora sul repo chiamante. Quattro job:
+`.github/workflows/pr.yml` è il Gate PR riusabile delle app Flutter: si chiama con `workflow_call`, senza secret e con un solo input facoltativo (`golden-runs-on`), e lavora sul repo chiamante. Quattro job:
 
 - `controlli`: `dart format`, codice generato committato, `flutter analyze --fatal-infos`
 - `test`: i test senza il tag `golden`, su Linux
@@ -48,6 +48,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< '${{ toJSON(needs) }}'
+```
+
+### Input
+
+- `golden-runs-on` (stringa JSON, default `'"macos-15"'`): runner del job `golden`. Le app private possono usare il Mac self-hosted per non consumare minuti hosted: `golden-runs-on: '["self-hosted","macOS"]'`.
+
+Ogni job ha un `timeout-minutes` (15 min `controlli` e `sicurezza`, 20 min `test` e `golden`).
+
+Si consiglia di aggiungere nel chiamante la `concurrency`, così un nuovo push annulla l'esecuzione precedente della stessa PR:
+
+```yaml
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+```
+
+Esempio per un'app privata con il Mac self-hosted:
+
+```yaml
+jobs:
+  gate:
+    uses: camillobucciarelli/officina/.github/workflows/pr.yml@<sha>
+    with:
+      golden-runs-on: '["self-hosted","macOS"]'
 ```
 
 Un workflow chiamato non può avere più permessi di quelli concessi dal chiamante: il chiamante deve concedere `contents: read` e `pull-requests: read`.
