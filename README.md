@@ -152,7 +152,7 @@ I job di release stanno nello stesso workflow: un tag creato con il token del wo
 - `pubblica`: carica quei file su R2 e il DMG nella GitHub Release del tag (prerelease per la beta).
 - `store`: compila, firma e carica il pkg su App Store Connect. È indipendente dagli altri due.
 
-`site` e `store` girano sul Mac self-hosted del repo chiamante (`self-hosted`, `macOS`, `ARM64`), con un keychain temporaneo eliminato alla fine del job.
+`site` e `store` girano sul runner hosted `macos-26` (arm64), una macchina nuova per ogni job, con un keychain temporaneo eliminato alla fine del job. Il repo chiamante non deve registrare runner.
 
 | Chiave R2 | Scritta da |
 | --- | --- |
@@ -245,5 +245,3 @@ jobs:
 - Se il DMG con la versione è già su R2, rilanciare `site` non serve: la nuova build ha byte diversi e `pubblica` si ferma. Serve una nuova release, con un nuovo tag.
 - App Store Connect rifiuta un numero di build già caricato: se `store` fallisce per questo, il caricamento precedente era riuscito.
 - "Re-run all jobs" crea un nuovo tag (vedi [Versione](#versione-versioneyml)).
-
-**Una release alla volta sullo stesso Mac.** Se due app hanno il runner sulla stessa macchina, non avviare le loro release insieme: ognuna cambia l'elenco dei keychain dell'utente e può togliere all'altra il suo.
