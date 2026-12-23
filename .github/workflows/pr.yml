@@ -230,6 +230,9 @@ jobs:
       - name: Build nativa
         env:
           PLATFORM: ${{ matrix.platform }}
+          # Nelle PR la app macOS si compila solo per arm64: quella universale compila tutto due volte. Con ogni altro
+          # evento resta universale. La variabile la legge Flutter, anche dentro tool/ci/build.sh.
+          FLUTTER_MACOS_ARM64_ONLY: ${{ github.event_name == 'pull_request' }}
         run: |
           if [ -f tool/ci/build.sh ]; then
             tool/ci/build.sh "$PLATFORM"
