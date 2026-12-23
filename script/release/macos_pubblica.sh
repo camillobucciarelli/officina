@@ -21,7 +21,7 @@ cartella=${1:?uso: macos_pubblica.sh <cartella>}
 case "$CHANNEL" in
   beta) alias_canale=(beta-latest) ;;
   release) alias_canale=(latest beta-latest) ;;
-  *) errore "Canale «$CHANNEL» sconosciuto." ;;
+  *) errore "Canale «${CHANNEL}» sconosciuto." ;;
 esac
 dmg=("$cartella"/*-"$PUBLIC.dmg")
 [ "${#dmg[@]}" -eq 1 ] && [ -s "${dmg[0]}" ] || errore "Serve un solo DMG della $PUBLIC in $cartella."

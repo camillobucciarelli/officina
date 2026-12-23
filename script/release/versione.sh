@@ -13,7 +13,7 @@ canale=${1:-}
 case "$canale" in
   beta) suffisso=-beta ;;
   release) suffisso= ;;
-  *) errore "Canale «$canale» sconosciuto: usa beta o release." ;;
+  *) errore "Canale «${canale}» sconosciuto: usa beta o release." ;;
 esac
 
 if [ -f pubspec.yaml ]; then
@@ -34,7 +34,7 @@ fi
 # Niente zeri iniziali in X.Y.Z: v01.7.0 sfuggirebbe al confronto con v1.7.0.
 parte='(0|[1-9][0-9]*)'
 [[ $completa =~ ^($parte\.$parte\.$parte)\+([0-9]+)$ ]] ||
-  errore "Versione «$completa» in $file non valida: serve X.Y.Z+N, con N numerico (in Info.plist N è CFBundleVersion)."
+  errore "Versione «${completa}» in $file non valida: serve X.Y.Z+N, con N numerico (in Info.plist N è CFBundleVersion)."
 versione=${BASH_REMATCH[1]}
 n_file=${BASH_REMATCH[5]}
 

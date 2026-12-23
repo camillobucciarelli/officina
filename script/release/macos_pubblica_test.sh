@@ -80,7 +80,7 @@ fallisce() { # <nome> <testo atteso> <argomenti di pubblica...>
   local nome=$1 testo=$2
   shift 2
   if pubblica "$@"; then errore "$nome: doveva fermarsi"; fi
-  grep -qF "$testo" "$tmp/log" || errore "$nome: manca «$testo»"
+  grep -qF "$testo" "$tmp/log" || errore "$nome: manca «${testo}»"
 }
 alias_di() { echo "macos/$1/Prova.dmg macos/$1/version.json $2"; }
 latest=$(alias_di latest macos/appcast.xml)

@@ -22,7 +22,7 @@ case "$variante" in
     prodotti=$prodotti-store
     opzioni+=(--flavor store)
     ;;
-  *) errore "Variante «$variante» sconosciuta: usa site o store." ;;
+  *) errore "Variante «${variante}» sconosciuta: usa site o store." ;;
 esac
 
 if [ -f tool/ci/release.sh ]; then
@@ -45,7 +45,7 @@ app=("$prodotti"/*.app)
 app=${app[0]}
 nome=$(basename "$app" .app)
 # Il nome finisce nelle chiavi R2 e negli URL.
-[[ $nome =~ ^[A-Za-z0-9._-]+$ ]] || errore "Nome dell'app «$nome» non adatto a un URL."
+[[ $nome =~ ^[A-Za-z0-9._-]+$ ]] || errore "Nome dell'app «${nome}» non adatto a un URL."
 
 plist=$app/Contents/Info.plist
 valore() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist" 2> /dev/null || true; }
@@ -56,7 +56,7 @@ if [ "$variante" = site ]; then
   feed=$(valore SUFeedURL)
   base=${feed%/macos/appcast.xml}
   [[ $base != "$feed" && $base =~ ^https://[A-Za-z0-9./_-]+$ ]] ||
-    errore "SUFeedURL «$feed» non è https://<base>/macos/appcast.xml."
+    errore "SUFeedURL «${feed}» non è https://<base>/macos/appcast.xml."
   # Prima della firma: la build beta legge solo il feed beta.
   [ "$CHANNEL" != beta ] || /usr/libexec/PlistBuddy -c "Set :SUFeedURL $base/macos/beta-latest/appcast.xml" "$plist"
   echo "BASE_URL=$base" >> "$GITHUB_ENV"

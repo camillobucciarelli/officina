@@ -53,7 +53,7 @@ errore() {
   cat "$tmp/app/log"
   exit 1
 }
-contiene() { grep -qF -- "$2" "$tmp/app/$1" || errore "$1 non contiene «$2»: $(cat "$tmp/app/$1")"; }
+contiene() { grep -qF -- "$2" "$tmp/app/$1" || errore "$1 non contiene «${2}»: $(cat "$tmp/app/$1")"; }
 feed() { /usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$tmp/app/build/macos/Build/Products/Release/Prova.app/Contents/Info.plist"; }
 rifiuta() { # <testo atteso> <argomenti di compila...>
   local testo=$1
