@@ -23,6 +23,8 @@ Per `changes` è codice nativo ogni file in `android/`, `ios/`, `macos/`, `windo
 | `windows` | `windows-2022` | `flutter build windows --release` |
 | `linux` | `ubuntu-latest` | `flutter build linux --release` |
 
+Nelle PR la build `macos` è solo arm64 (`FLUTTER_MACOS_ARM64_ONLY`, che vale anche dentro `tool/ci/build.sh`); con un evento diverso da `pull_request` è universale. Un errore che riguarda solo i Mac Intel si vede quindi su `main`, dopo il merge.
+
 Un job saltato non fa fallire il gate. Se fallisce `changes`, `test`, `test-windows` e `build` sono saltati, ma il gate fallisce.
 
 ### Contratto del repo chiamante
