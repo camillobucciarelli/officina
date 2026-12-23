@@ -13,6 +13,10 @@ on:
         description: 'In quante parti parallele dividere i job test e test-windows. Con più di 1, tool/ci/test.sh riceve TEST_SHARD (da 1) e TEST_SHARDS.'
         type: number
         default: 1
+      linux-packages:
+        description: 'Pacchetti apt per i job controlli e test, separati da spazi (es. per i native assets di `flutter test`). Vuoto: nessuno.'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -57,6 +61,26 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pacchetti Linux
+        if: inputs.linux-packages != ''
+        env:
+          PACCHETTI: ${{ inputs.linux-packages }}
+        # Un mirror che manda pochi byte alla volta non fa scattare i timeout di apt (15 secondi senza dati) e il download
+        # dura minuti: qui ha un tempo massimo, poi si riprova senza il mirror del cloud. Il limite copre solo il download:
+        # interrompere dpkg lascerebbe i pacchetti a metà.
+        run: &apt |
+          read -ra pacchetti <<< "$PACCHETTI"
+          for limite in 120 120 300; do
+            if sudo timeout -k 10 "$limite" apt-get update -q &&
+              sudo timeout -k 10 "$limite" apt-get install -y -q --no-install-recommends --download-only "${pacchetti[@]}"; then
+              sudo apt-get install -y -q --no-install-recommends --no-download "${pacchetti[@]}"
+              exit
+            fi
+            echo "::warning::Download apt fallito o oltre $limite secondi: riprovo senza il mirror del cloud."
+            [ ! -f /etc/apt/apt-mirrors.txt ] || sudo sed -i -E '/azure|ec2/d' /etc/apt/apt-mirrors.txt
+          done
+          echo "::error::Download apt fallito per tre volte."
+          exit 1
       # Versione da .fvmrc, unica fonte: la action lo legge direttamente (jq '.flutter').
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
@@ -95,6 +119,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pacchetti Linux
+        if: inputs.linux-packages != ''
+        env:
+          PACCHETTI: ${{ inputs.linux-packages }}
+        run: *apt
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -213,10 +242,11 @@ jobs:
       # Unione delle librerie usate dai plugin delle app.
       - name: Dipendenze di build Linux
         if: matrix.platform == 'linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev liblzma-dev \
+        env:
+          PACCHETTI: >-
+            clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev liblzma-dev
             libsecret-1-dev libjsoncpp-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libnotify-dev
+        run: *apt
       # flutter-action scompatta l'SDK con unzip, che su Windows può mancare.
       - name: unzip per Git Bash
         if: matrix.platform == 'windows'
