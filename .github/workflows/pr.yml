@@ -54,9 +54,12 @@ jobs:
           channel: stable
           flutter-version-file: .fvmrc
           cache: true
-      - run: flutter pub get
+      - id: pub-get
+        run: flutter pub get
+      # I controlli dopo `pub get` girano tutti anche se uno fallisce, così una PR li vede in un colpo solo.
       - run: dart format --output=none --set-exit-if-changed .
       - name: Codice generato committato
+        if: ${{ !cancelled() && steps.pub-get.outcome == 'success' }}
         run: |
           if [ ! -f tool/ci/codegen.sh ]; then
             echo "::notice::tool/ci/codegen.sh assente: nessun codegen da verificare."
@@ -68,7 +71,8 @@ jobs:
             echo "::error::Il codice generato non è committato: esegui tool/ci/codegen.sh e committa il risultato."
             exit 1
           fi
-      - run: flutter analyze --fatal-infos
+      - if: ${{ !cancelled() && steps.pub-get.outcome == 'success' }}
+        run: flutter analyze --fatal-infos
 
   test:
     runs-on: ubuntu-latest
@@ -115,6 +119,15 @@ jobs:
             exit 0
           fi
           exit "$rc"
+      # flutter_test scrive attesa, resa e differenze in `failures/`, accanto ai test.
+      - name: Immagini dei golden falliti
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: golden-failures
+          path: '**/failures/*.png'
+          if-no-files-found: ignore
+          retention-days: 7
 
   # A ogni PR, senza il filtro di `changes`: da lì serve solo sapere se l'app ha `windows/`.
   test-windows:
