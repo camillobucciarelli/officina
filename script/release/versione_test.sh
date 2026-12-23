@@ -50,7 +50,7 @@ rifiuta() { # <nome> <canale> <testo atteso su stderr>
   if [ "$rc" -ne 0 ] && [ -z "$out" ] && grep -qF "$3" "$tmp/err"; then
     esito "$1" ok
   else
-    esito "$1" FALLITO "exit $rc, stdout «$out», stderr «$(cat "$tmp/err")»"
+    esito "$1" FALLITO "exit $rc, stdout «${out}», stderr «$(cat "$tmp/err")»"
   fi
 }
 

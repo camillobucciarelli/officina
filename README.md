@@ -138,3 +138,107 @@ jobs:
 Se un job successivo fallisce, usare "Re-run failed jobs": riparte con lo stesso tag. "Re-run all jobs" riesegue anche `versione` e crea un nuovo numero e un nuovo tag.
 
 I job di release stanno nello stesso workflow: un tag creato con il token del workflow non avvia i workflow con `on: push: tags`.
+
+## macOS (`macos.yml`)
+
+`.github/workflows/macos.yml` pubblica l'app macOS dal tag creato da `versione`, unico input. I job:
+
+- `site`: compila, firma con Developer ID, notarizza e prepara DMG, appcast di Sparkle e `version.json`. Non pubblica nulla.
+- `pubblica`: carica quei file su R2 e il DMG nella GitHub Release del tag (prerelease per la beta).
+- `store`: compila, firma e carica il pkg su App Store Connect. È indipendente dagli altri due.
+
+`site` e `store` girano sul Mac self-hosted del repo chiamante (`self-hosted`, `macOS`, `ARM64`), con un keychain temporaneo eliminato alla fine del job.
+
+| Chiave R2 | Scritta da |
+| --- | --- |
+| `macos/<versione>/<App>-<versione>.dmg`, con `X.Y.Z.N` o `X.Y.Z-beta.N` | ogni release, una volta sola |
+| `macos/beta-latest/<App>.dmg`, `version.json`, `appcast.xml` | beta e release |
+| `macos/latest/<App>.dmg`, `version.json` e `macos/appcast.xml` | solo release |
+
+`latest` e `beta-latest` avanzano solo se X.Y.Z **e** N sono maggiori o uguali a quelli pubblicati. Un hotfix di una linea vecchia esce quindi con il suo DMG e la sua GitHub Release, senza essere offerto a chi ha una versione più nuova; il job lo segnala con un avviso.
+
+### Contratto dell'app
+
+- `site` è la build predefinita, con Sparkle; `store` è il flavor `store` (schema Xcode `store`), senza Sparkle né chiavi `SU*`.
+- App Flutter: `.fvmrc` alla radice. Il comando è `flutter build macos --release --build-number=N`, con `--flavor store` per lo store, `ENV_DART_DEFINE` passato come `--dart-define-from-file` e le costanti `APP_VERSION`, `APP_BUILD` e `APP_CHANNEL` (`beta` o `release`).
+- `tool/ci/release.sh` (facoltativo, eseguibile) sostituisce quel comando. Riceve `macos site` o `macos store` e, come variabili, `VERSION`, `BUILD`, `CHANNEL` ed `ENV_DART_DEFINE`. Deve lasciare:
+  - una sola `.app` in `build/macos/Build/Products/Release/` (`site`) o `Release-store/` (`store`), con versione e build del tag, firmata ad hoc con i suoi entitlement;
+  - per `site`, gli strumenti di Sparkle in `build/macos/SourcePackages/artifacts/sparkle/Sparkle/bin`, dove li mette SwiftPM.
+- `Info.plist` di `site`: `SUFeedURL` uguale a `https://<dominio del bucket>/macos/appcast.xml` (nella beta il workflow lo sposta su `macos/beta-latest/`), `SUPublicEDKey` e `SURequireSignedFeed`.
+- `store`: App Sandbox, `LSApplicationCategoryType` e `ITSAppUsesNonExemptEncryption` a `false`.
+- Un bucket R2 per app.
+
+### Segreti
+
+| Segreto | Dove |
+| --- | --- |
+| `ENV_DART_DEFINE` (facoltativo): JSON o `.env` | repo |
+| `APPLE_TEAM_ID` | repo |
+| `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`: Developer ID Application | repo |
+| `MACOS_PROVISION_PROFILE_BASE64`: profilo Developer ID | repo |
+| `APP_STORE_CONNECT_API_KEY_BASE64`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`: anche per la notarizzazione | repo |
+| `SPARKLE_ED_PRIVATE_KEY` | repo |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`, `R2_BUCKET` | repo |
+| `MAS_CERTIFICATE_P12_BASE64`, `MAS_CERTIFICATE_PASSWORD`: Apple Distribution e Mac Installer nello stesso p12 | environment `app-store` |
+| `MAS_PROVISION_PROFILE_BASE64`: profilo Mac App Store | environment `app-store` |
+
+Il chiamante passa per nome anche i segreti dell'environment. L'environment va creato prima della prima release: se manca, GitHub lo crea vuoto e senza protezioni.
+
+### Esempio di chiamata
+
+```yaml
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [beta, release]
+        default: beta
+
+permissions:
+  contents: read
+
+jobs:
+  versione:
+    permissions:
+      contents: write # push del tag
+    uses: camillobucciarelli/officina/.github/workflows/versione.yml@<sha>
+    with:
+      channel: ${{ inputs.channel }}
+
+  macos:
+    needs: versione
+    permissions:
+      contents: write # GitHub Release
+    uses: camillobucciarelli/officina/.github/workflows/macos.yml@<sha>
+    with:
+      tag: ${{ needs.versione.outputs.tag }}
+    secrets:
+      ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      MACOS_PROVISION_PROFILE_BASE64: ${{ secrets.MACOS_PROVISION_PROFILE_BASE64 }}
+      APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      MAS_CERTIFICATE_P12_BASE64: ${{ secrets.MAS_CERTIFICATE_P12_BASE64 }}
+      MAS_CERTIFICATE_PASSWORD: ${{ secrets.MAS_CERTIFICATE_PASSWORD }}
+      MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
+```
+
+### Riprendere una release fallita
+
+- "Re-run failed jobs" rilancia solo i job falliti, con lo stesso tag. Se è fallito `pubblica` riusa gli stessi file, senza ricompilare né rifirmare.
+- Se il DMG con la versione è già su R2, rilanciare `site` non serve: la nuova build ha byte diversi e `pubblica` si ferma. Serve una nuova release, con un nuovo tag.
+- App Store Connect rifiuta un numero di build già caricato: se `store` fallisce per questo, il caricamento precedente era riuscito.
+- "Re-run all jobs" crea un nuovo tag (vedi [Versione](#versione-versioneyml)).
+
+**Una release alla volta sullo stesso Mac.** Se due app hanno il runner sulla stessa macchina, non avviare le loro release insieme: ognuna cambia l'elenco dei keychain dell'utente e può togliere all'altra il suo.
