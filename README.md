@@ -70,7 +70,7 @@ jobs:
 
 - `golden-runs-on` (stringa JSON, default `'"macos-15"'`): runner del job `golden`. Le app private possono usare il Mac self-hosted per non consumare minuti hosted: `golden-runs-on: '["self-hosted","macOS"]'`.
 
-Ogni job ha un `timeout-minutes` (5 min `changes`, 15 min `controlli` e `sicurezza`, 20 min `test` e `golden`, 45 min `test-windows`, 60 min `build`).
+Ogni job ha un `timeout-minutes` (5 min `changes`, 15 min `controlli` e `sicurezza`, 20 min `golden`, 30 min `test`, 45 min `test-windows`, 60 min `build`).
 
 Si consiglia di aggiungere nel chiamante la `concurrency`, così un nuovo push annulla l'esecuzione precedente della stessa PR:
 
