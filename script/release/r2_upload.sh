@@ -12,13 +12,18 @@ cache=${4:-}
 
 sha=$(shasum -a 256 "$file" | cut -d ' ' -f 1)
 # Credentials go through stdin (--config -), not argv, so they never show in the process list.
-printf 'user = "%s:%s"\n' "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" |
-  curl --config - --fail-with-body --silent --show-error \
+# The status is read, not only curl's exit code: with --retry, macOS's curl 8.14.1 exits 0 on a refused upload.
+answer=$(printf 'user = "%s:%s"\n' "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" |
+  curl --config - --fail-with-body --silent --show-error --write-out '\n%{http_code}' \
     --retry 3 --max-time 1800 \
     --aws-sigv4 'aws:amz:auto:s3' \
     -H "x-amz-content-sha256: $sha" \
     -H "Content-Type: $type" \
     ${cache:+-H "Cache-Control: $cache"} \
     --upload-file "$file" \
-    "${R2_ENDPOINT:-https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com}/$R2_BUCKET/$key"
+    "${R2_ENDPOINT:-https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com}/$R2_BUCKET/$key") || true
+if [ "${answer##*$'\n'}" != 200 ]; then
+  echo "::error::Upload of $key failed: $answer" >&2
+  exit 1
+fi
 echo "Uploaded $key ($sha)"

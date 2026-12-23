@@ -6,8 +6,11 @@ set -euo pipefail
 target=${1:?usage: notarize.sh <app|dmg>}
 : "${APP_STORE_CONNECT_API_KEY_BASE64:?}" "${APP_STORE_CONNECT_KEY_ID:?}" "${APP_STORE_CONNECT_ISSUER_ID:?}"
 
-work=$(mktemp -d)
+# In RUNNER_TEMP, which the runner empties: the decoded key must not outlive a cancelled job, whose SIGTERM skips an
+# EXIT-only trap.
+work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/notarize.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
 key="$work/AuthKey.p8"
 (umask 077 && printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | base64 -D > "$key")
 auth=(--key "$key" --key-id "$APP_STORE_CONNECT_KEY_ID" --issuer "$APP_STORE_CONNECT_ISSUER_ID")
