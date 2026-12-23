@@ -14,6 +14,35 @@ permissions:
   contents: read
 
 jobs:
+  # In una PR la Build nativa gira solo se cambiano codice nativo, dipendenze o workflow; con ogni altro evento sempre.
+  # Se questo job fallisce, `build` e `test-windows` sono saltati ma l'esito del workflow resta `failure`.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      native: ${{ steps.rileva.outputs.native }}
+      platforms: ${{ steps.rileva.outputs.platforms }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # il merge commit della PR e i suoi genitori
+      - name: Codice nativo cambiato e piattaforme dell'app
+        id: rileva
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          native=true
+          if [ "$EVENT" = pull_request ]; then
+            # Il checkout è il merge commit: il primo genitore è la base.
+            files=$(git diff --name-only HEAD^1 HEAD -- android ios macos windows linux packages \
+              pubspec.yaml pubspec.lock .fvmrc .github/workflows tool/ci)
+            echo "$files"
+            [ -n "$files" ] || native=false
+          fi
+          platforms=$(for p in android ios macos windows linux; do if [ -d "$p" ]; then echo "$p"; fi; done | jq -Rnc '[inputs]')
+          echo "native=$native" | tee -a "$GITHUB_OUTPUT"
+          echo "platforms=$platforms" | tee -a "$GITHUB_OUTPUT"
+
   controlli:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -86,6 +115,90 @@ jobs:
             exit 0
           fi
           exit "$rc"
+
+  # A ogni PR, senza il filtro di `changes`: da lì serve solo sapere se l'app ha `windows/`.
+  test-windows:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.platforms), 'windows')
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # flutter-action scompatta l'SDK con unzip, che su Windows può mancare.
+      - name: unzip per Git Bash
+        run: command -v unzip || choco install unzip -y --no-progress
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version-file: .fvmrc
+          cache: true
+      - run: flutter pub get
+      - name: Test (senza golden)
+        run: |
+          if [ -f tool/ci/test.sh ]; then
+            tool/ci/test.sh --exclude-tags golden
+          else
+            flutter test --test-randomize-ordering-seed=random --exclude-tags golden
+          fi
+
+  # Compila soltanto: niente firma, niente segreti, nessun artefatto.
+  build:
+    name: build (${{ matrix.platform }})
+    needs: changes
+    if: needs.changes.outputs.native == 'true' && needs.changes.outputs.platforms != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.changes.outputs.platforms) }}
+    runs-on: ${{ fromJSON('{"android":"ubuntu-latest","ios":"macos-26","macos":"macos-26","windows":"windows-2022","linux":"ubuntu-latest"}')[matrix.platform] }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: matrix.platform == 'android'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      # Unione delle librerie usate dai plugin delle app.
+      - name: Dipendenze di build Linux
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev liblzma-dev \
+            libsecret-1-dev libjsoncpp-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libnotify-dev
+      # flutter-action scompatta l'SDK con unzip, che su Windows può mancare.
+      - name: unzip per Git Bash
+        if: matrix.platform == 'windows'
+        run: command -v unzip || choco install unzip -y --no-progress
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version-file: .fvmrc
+          cache: true
+      - run: flutter pub get
+      - name: Build nativa
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          if [ -f tool/ci/build.sh ]; then
+            tool/ci/build.sh "$PLATFORM"
+            exit
+          fi
+          case "$PLATFORM" in
+            # Debug: la release può pretendere la chiave di upload.
+            android) flutter build apk --debug ;;
+            ios) flutter build ios --release --no-codesign ;;
+            # `flutter build macos` non ha --no-codesign: Flutter passa a xcodebuild le variabili FLUTTER_XCODE_*.
+            macos) FLUTTER_XCODE_CODE_SIGNING_ALLOWED=NO flutter build macos --release ;;
+            windows | linux) flutter build "$PLATFORM" --release ;;
+          esac
 
   sicurezza:
     runs-on: ubuntu-latest

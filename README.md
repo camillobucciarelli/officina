@@ -3,18 +3,34 @@ Workflow GitHub Actions condivisi da copista, postino e custode
 
 ## Gate PR (`pr.yml`)
 
-`.github/workflows/pr.yml` è il Gate PR riusabile delle app Flutter: si chiama con `workflow_call`, senza secret e con un solo input facoltativo (`golden-runs-on`), e lavora sul repo chiamante. Quattro job:
+`.github/workflows/pr.yml` è il Gate PR riusabile delle app Flutter: si chiama con `workflow_call`, senza secret e con un solo input facoltativo (`golden-runs-on`), e lavora sul repo chiamante. I job:
 
 - `controlli`: `dart format`, codice generato committato, `flutter analyze --fatal-infos`
 - `test`: i test senza il tag `golden`, su Linux
 - `golden`: i test con il tag `golden`, su macOS
 - `sicurezza`: osv-scanner su `pubspec.lock` e gitleaks
+- `changes`: rileva se la PR tocca codice nativo e quali piattaforme ha l'app
+- `test-windows`: i test senza il tag `golden`, su `windows-2022`, a ogni PR se l'app ha `windows/`
+- `build`: la Build nativa, un job per piattaforma, solo se la PR tocca codice nativo; senza firma e senza segreti
+
+Per `changes` è codice nativo ogni file in `android/`, `ios/`, `macos/`, `windows/`, `linux/`, `packages/`, `tool/ci/` e `.github/workflows/`, più `pubspec.yaml`, `pubspec.lock` e `.fvmrc`. Con un evento diverso da `pull_request` (push, avvio manuale) la Build nativa gira sempre. Le piattaforme sono le cartelle `android/`, `ios/`, `macos/`, `windows/` e `linux/` presenti alla radice.
+
+| Piattaforma | Runner | Comando standard |
+| --- | --- | --- |
+| `android` | `ubuntu-latest`, JDK 17 | `flutter build apk --debug` |
+| `ios` | `macos-26` | `flutter build ios --release --no-codesign` |
+| `macos` | `macos-26` | `flutter build macos --release`, con la firma disattivata |
+| `windows` | `windows-2022` | `flutter build windows --release` |
+| `linux` | `ubuntu-latest` | `flutter build linux --release` |
+
+Un job saltato non fa fallire il gate. Se fallisce `changes`, `test-windows` e `build` sono saltati, ma il gate fallisce.
 
 ### Contratto del repo chiamante
 
 - `.fvmrc` alla radice: è l'unica fonte della versione di Flutter.
 - `tool/ci/codegen.sh` (facoltativo, eseguibile): rigenera il codice. Se dopo `git status --porcelain` non è vuoto (file modificati, nuovi o in stage), il job fallisce.
-- `tool/ci/test.sh` (facoltativo, eseguibile): sostituisce `flutter test`. Riceve `--exclude-tags golden` oppure `--tags golden` e deve inoltrarli a `flutter test`.
+- `tool/ci/test.sh` (facoltativo, eseguibile): sostituisce `flutter test`. Riceve `--exclude-tags golden` oppure `--tags golden` e deve inoltrarli a `flutter test`. Gira su Linux, macOS e Windows (Git Bash).
+- `tool/ci/build.sh` (facoltativo, eseguibile): sostituisce il comando standard della Build nativa, per esempio se l'app ha dei flavor. Riceve `android`, `ios`, `macos`, `windows` o `linux` e deve gestire tutte le piattaforme dell'app. Gira senza segreti: la build deve riuscire anche senza `--dart-define`.
 - I test golden portano il tag `golden`. Se il test runner non trova test con quel tag (exit 79, "No tests ran"), il job `golden` passa con un avviso; ogni altro exit non zero lo fa fallire.
 
 ### Esempio di chiamata
@@ -54,7 +70,7 @@ jobs:
 
 - `golden-runs-on` (stringa JSON, default `'"macos-15"'`): runner del job `golden`. Le app private possono usare il Mac self-hosted per non consumare minuti hosted: `golden-runs-on: '["self-hosted","macOS"]'`.
 
-Ogni job ha un `timeout-minutes` (15 min `controlli` e `sicurezza`, 20 min `test` e `golden`).
+Ogni job ha un `timeout-minutes` (5 min `changes`, 15 min `controlli` e `sicurezza`, 20 min `test` e `golden`, 45 min `test-windows`, 60 min `build`).
 
 Si consiglia di aggiungere nel chiamante la `concurrency`, così un nuovo push annulla l'esecuzione precedente della stessa PR:
 
