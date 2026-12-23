@@ -9,19 +9,25 @@ on:
         description: 'Runner del job golden, come stringa JSON (es. ''["self-hosted","macOS"]'' per un Mac self-hosted nelle app private). I PNG di riferimento nascono su macOS.'
         type: string
         default: '"macos-15"'
+      test-shards:
+        description: 'In quante parti parallele dividere i job test e test-windows. Con più di 1, tool/ci/test.sh riceve TEST_SHARD (da 1) e TEST_SHARDS.'
+        type: number
+        default: 1
 
 permissions:
   contents: read
 
 jobs:
   # In una PR la Build nativa gira solo se cambiano codice nativo, dipendenze o workflow; con ogni altro evento sempre.
-  # Se questo job fallisce, `build` e `test-windows` sono saltati ma l'esito del workflow resta `failure`.
+  # Calcola anche l'elenco delle parti dei test (input `test-shards`).
+  # Se questo job fallisce, `test`, `test-windows` e `build` sono saltati ma l'esito del workflow resta `failure`.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       native: ${{ steps.rileva.outputs.native }}
       platforms: ${{ steps.rileva.outputs.platforms }}
+      shards: ${{ steps.rileva.outputs.shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,7 +36,9 @@ jobs:
         id: rileva
         env:
           EVENT: ${{ github.event_name }}
+          SHARDS: ${{ inputs.test-shards }}
         run: |
+          [[ "$SHARDS" =~ ^[1-9][0-9]?$ ]] || { echo "::error::test-shards deve essere un intero da 1 a 99: $SHARDS"; exit 1; }
           native=true
           if [ "$EVENT" = pull_request ]; then
             # Il checkout è il merge commit: il primo genitore è la base.
@@ -42,6 +50,7 @@ jobs:
           platforms=$(for p in android ios macos windows linux; do if [ -d "$p" ]; then echo "$p"; fi; done | jq -Rnc '[inputs]')
           echo "native=$native" | tee -a "$GITHUB_OUTPUT"
           echo "platforms=$platforms" | tee -a "$GITHUB_OUTPUT"
+          echo "shards=$(seq 1 "$SHARDS" | jq -nc '[inputs]')" | tee -a "$GITHUB_OUTPUT"
 
   controlli:
     runs-on: ubuntu-latest
@@ -74,7 +83,14 @@ jobs:
       - if: ${{ !cancelled() && steps.pub-get.outcome == 'success' }}
         run: flutter analyze --fatal-infos
 
+  # Con `test-shards` maggiore di 1 è una matrice: una parte per job, tutte obbligatorie.
   test:
+    name: ${{ inputs.test-shards > 1 && format('test ({0}/{1})', matrix.shard, inputs.test-shards) || 'test' }}
+    needs: changes
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -85,12 +101,17 @@ jobs:
           flutter-version-file: .fvmrc
           cache: true
       - run: flutter pub get
+      # Senza tool/ci/test.sh le parti le fa il test runner; con lo script le fa lui, da TEST_SHARD e TEST_SHARDS.
       - name: Test (senza golden)
+        env:
+          TEST_SHARD: ${{ matrix.shard }}
+          TEST_SHARDS: ${{ inputs.test-shards }}
         run: |
           if [ -f tool/ci/test.sh ]; then
             tool/ci/test.sh --exclude-tags golden
           else
-            flutter test --test-randomize-ordering-seed=random --exclude-tags golden
+            flutter test --test-randomize-ordering-seed=random --exclude-tags golden \
+              --total-shards "$TEST_SHARDS" --shard-index "$((TEST_SHARD - 1))"
           fi
 
   # I PNG di riferimento nascono su macOS: su Linux i font si rasterizzano diversamente.
@@ -131,8 +152,13 @@ jobs:
 
   # A ogni PR, senza il filtro di `changes`: da lì serve solo sapere se l'app ha `windows/`.
   test-windows:
+    name: ${{ inputs.test-shards > 1 && format('test-windows ({0}/{1})', matrix.shard, inputs.test-shards) || 'test-windows' }}
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.platforms), 'windows')
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     runs-on: windows-2022
     timeout-minutes: 45
     defaults:
@@ -149,12 +175,17 @@ jobs:
           flutter-version-file: .fvmrc
           cache: true
       - run: flutter pub get
+      # Senza tool/ci/test.sh le parti le fa il test runner; con lo script le fa lui, da TEST_SHARD e TEST_SHARDS.
       - name: Test (senza golden)
+        env:
+          TEST_SHARD: ${{ matrix.shard }}
+          TEST_SHARDS: ${{ inputs.test-shards }}
         run: |
           if [ -f tool/ci/test.sh ]; then
             tool/ci/test.sh --exclude-tags golden
           else
-            flutter test --test-randomize-ordering-seed=random --exclude-tags golden
+            flutter test --test-randomize-ordering-seed=random --exclude-tags golden \
+              --total-shards "$TEST_SHARDS" --shard-index "$((TEST_SHARD - 1))"
           fi
 
   # Compila soltanto: niente firma, niente segreti, nessun artefatto.

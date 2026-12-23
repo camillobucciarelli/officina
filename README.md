@@ -3,14 +3,14 @@ Workflow GitHub Actions condivisi da copista, postino e custode
 
 ## Gate PR (`pr.yml`)
 
-`.github/workflows/pr.yml` è il Gate PR riusabile delle app Flutter: si chiama con `workflow_call`, senza secret e con un solo input facoltativo (`golden-runs-on`), e lavora sul repo chiamante. I job:
+`.github/workflows/pr.yml` è il Gate PR riusabile delle app Flutter: si chiama con `workflow_call`, senza secret e con due input facoltativi (`golden-runs-on`, `test-shards`), e lavora sul repo chiamante. I job:
 
 - `controlli`: `dart format`, codice generato committato, `flutter analyze --fatal-infos`
-- `test`: i test senza il tag `golden`, su Linux
+- `test`: i test senza il tag `golden`, su Linux; con `test-shards` maggiore di 1, un job per parte
 - `golden`: i test con il tag `golden`, su macOS
 - `sicurezza`: osv-scanner su `pubspec.lock` e gitleaks
-- `changes`: rileva se la PR tocca codice nativo e quali piattaforme ha l'app
-- `test-windows`: i test senza il tag `golden`, su `windows-2022`, a ogni PR se l'app ha `windows/`
+- `changes`: rileva se la PR tocca codice nativo e quali piattaforme ha l'app, e prepara l'elenco delle parti dei test
+- `test-windows`: i test senza il tag `golden`, su `windows-2022`, a ogni PR se l'app ha `windows/`; diviso in parti come `test`
 - `build`: la Build nativa, un job per piattaforma, solo se la PR tocca codice nativo; senza firma e senza segreti
 
 Per `changes` è codice nativo ogni file in `android/`, `ios/`, `macos/`, `windows/`, `linux/`, `packages/`, `tool/ci/` e `.github/workflows/`, più `pubspec.yaml`, `pubspec.lock` e `.fvmrc`. Con un evento diverso da `pull_request` (push, avvio manuale) la Build nativa gira sempre. Le piattaforme sono le cartelle `android/`, `ios/`, `macos/`, `windows/` e `linux/` presenti alla radice.
@@ -23,13 +23,13 @@ Per `changes` è codice nativo ogni file in `android/`, `ios/`, `macos/`, `windo
 | `windows` | `windows-2022` | `flutter build windows --release` |
 | `linux` | `ubuntu-latest` | `flutter build linux --release` |
 
-Un job saltato non fa fallire il gate. Se fallisce `changes`, `test-windows` e `build` sono saltati, ma il gate fallisce.
+Un job saltato non fa fallire il gate. Se fallisce `changes`, `test`, `test-windows` e `build` sono saltati, ma il gate fallisce.
 
 ### Contratto del repo chiamante
 
 - `.fvmrc` alla radice: è l'unica fonte della versione di Flutter.
 - `tool/ci/codegen.sh` (facoltativo, eseguibile): rigenera il codice. Se dopo `git status --porcelain` non è vuoto (file modificati, nuovi o in stage), il job fallisce.
-- `tool/ci/test.sh` (facoltativo, eseguibile): sostituisce `flutter test`. Riceve `--exclude-tags golden` oppure `--tags golden` e deve inoltrarli a `flutter test`. Gira su Linux, macOS e Windows (Git Bash).
+- `tool/ci/test.sh` (facoltativo, eseguibile): sostituisce `flutter test`. Riceve `--exclude-tags golden` oppure `--tags golden` e deve inoltrarli a `flutter test`. Gira su Linux, macOS e Windows (Git Bash). Nei job `test` e `test-windows` riceve anche `TEST_SHARD` (da 1) e `TEST_SHARDS` (l'input `test-shards`): con `TEST_SHARDS` maggiore di 1 deve eseguire solo la sua parte, e ogni test deve stare in una parte sola. Nel job `golden` le due variabili non ci sono.
 - `tool/ci/build.sh` (facoltativo, eseguibile): sostituisce il comando standard della Build nativa, per esempio se l'app ha dei flavor. Riceve `android`, `ios`, `macos`, `windows` o `linux` e deve gestire tutte le piattaforme dell'app. Gira senza segreti: la build deve riuscire anche senza `--dart-define`.
 - I test golden portano il tag `golden`. Se il test runner non trova test con quel tag (exit 79, "No tests ran"), il job `golden` passa con un avviso; ogni altro exit non zero lo fa fallire.
 
@@ -69,6 +69,7 @@ jobs:
 ### Input
 
 - `golden-runs-on` (stringa JSON, default `'"macos-15"'`): runner del job `golden`. Le app private possono usare il Mac self-hosted per non consumare minuti hosted: `golden-runs-on: '["self-hosted","macOS"]'`.
+- `test-shards` (numero da 1 a 99, default `1`): in quante parti parallele dividere `test` e `test-windows`. Con `1` i job e i loro nomi restano quelli di prima. Con più parti i job si chiamano `test (1/3)`, `test-windows (1/3)` e così via. Senza `tool/ci/test.sh` il gate passa a `flutter test` `--total-shards` e `--shard-index`.
 
 Ogni job ha un `timeout-minutes` (5 min `changes`, 15 min `controlli` e `sicurezza`, 20 min `golden`, 30 min `test`, 45 min `test-windows`, 60 min `build`).
 
