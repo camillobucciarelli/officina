@@ -29,7 +29,7 @@ Un job saltato non fa fallire il gate. Se fallisce `changes`, `test`, `test-wind
 
 ### Pacchetti Linux
 
-`linux-packages` è l'elenco dei pacchetti apt che servono all'app nei job `controlli` e `test`, per esempio per i native assets di `flutter test`; i pacchetti di `build (linux)` li mette il gate. L'app non chiama `apt-get` da `tool/ci/`: il gate dà al download un tempo massimo (120, 120 e 300 secondi) e, se scade o fallisce, riprova senza il mirror del cloud. I pacchetti raccomandati non si installano.
+`linux-packages` è l'elenco, separato da spazi o a capo, dei pacchetti apt che servono all'app nei job `controlli` e `test`, per esempio per i native assets di `flutter test`; i pacchetti di `build (linux)` li mette il gate. L'app non chiama `apt-get` da `tool/ci/`: in ognuno dei tre tentativi il gate dà un tempo massimo (120, 120 e 300 secondi) all'aggiornamento degli elenchi e altrettanto al download e, se uno dei due scade o fallisce, riprova senza il mirror del cloud. I pacchetti raccomandati non si installano.
 
 ### Contratto del repo chiamante
 
@@ -76,8 +76,9 @@ jobs:
 
 - `golden-runs-on` (stringa JSON, default `'"macos-15"'`): runner del job `golden`. Le app private possono usare il Mac self-hosted per non consumare minuti hosted: `golden-runs-on: '["self-hosted","macOS"]'`.
 - `test-shards` (numero da 1 a 99, default `1`): in quante parti parallele dividere `test` e `test-windows`. Con `1` i job e i loro nomi restano quelli di prima. Con più parti i job si chiamano `test (1/3)`, `test-windows (1/3)` e così via. Senza `tool/ci/test.sh` il gate passa a `flutter test` `--total-shards` e `--shard-index`.
+- `linux-packages` (stringa, default vuota): pacchetti apt da installare nei job `controlli` e `test`, separati da spazi o a capo; vuota, non si installa nulla. Vedi [Pacchetti Linux](#pacchetti-linux).
 
-Ogni job ha un `timeout-minutes` (5 min `changes`, 15 min `controlli` e `sicurezza`, 20 min `golden`, 30 min `test`, 45 min `test-windows`, 60 min `build`).
+Ogni job ha un `timeout-minutes` (5 min `changes`, 15 min `sicurezza`, 20 min `golden`, 30 min `controlli` e `test`, 45 min `test-windows`, 60 min `build`).
 
 Si consiglia di aggiungere nel chiamante la `concurrency`, così un nuovo push annulla l'esecuzione precedente della stessa PR:
 

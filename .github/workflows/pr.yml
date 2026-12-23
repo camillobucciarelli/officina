@@ -14,7 +14,7 @@ on:
         type: number
         default: 1
       linux-packages:
-        description: 'Pacchetti apt per i job controlli e test, separati da spazi (es. per i native assets di `flutter test`). Vuoto: nessuno.'
+        description: 'Pacchetti apt per i job controlli e test, separati da spazi o a capo (es. per i native assets di `flutter test`). Vuoto: nessuno.'
         type: string
         default: ''
 
@@ -58,7 +58,7 @@ jobs:
 
   controlli:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Pacchetti Linux
@@ -66,10 +66,11 @@ jobs:
         env:
           PACCHETTI: ${{ inputs.linux-packages }}
         # Un mirror che manda pochi byte alla volta non fa scattare i timeout di apt (15 secondi senza dati) e il download
-        # dura minuti: qui ha un tempo massimo, poi si riprova senza il mirror del cloud. Il limite copre solo il download:
+        # dura minuti: qui ha un tempo massimo, poi si riprova senza il mirror del cloud. Il limite non copre l'installazione:
         # interrompere dpkg lascerebbe i pacchetti a metà.
         run: &apt |
-          read -ra pacchetti <<< "$PACCHETTI"
+          # Con -d '' legge tutte le righe, ma a fine testo esce con 1.
+          read -d '' -ra pacchetti <<< "$PACCHETTI" || true
           for limite in 120 120 300; do
             if sudo timeout -k 10 "$limite" apt-get update -q &&
               sudo timeout -k 10 "$limite" apt-get install -y -q --no-install-recommends --download-only "${pacchetti[@]}"; then
