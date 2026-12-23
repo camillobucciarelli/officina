@@ -91,3 +91,47 @@ jobs:
 ```
 
 Un workflow chiamato non può avere più permessi di quelli concessi dal chiamante: il chiamante deve concedere `contents: read` e `pull-requests: read`.
+
+## Versione (`versione.yml`)
+
+`.github/workflows/versione.yml` calcola il numero di build e crea il tag della release sul commit di avvio: `vX.Y.Z+N` (canale `release`) o `vX.Y.Z-beta+N` (canale `beta`). Non fa commit. L'output `tag` è il tag creato: i job successivi estraggono quello e prendono N da lì, non dal file di versione.
+
+- X.Y.Z e +N vengono da `pubspec.yaml` alla radice; se non c'è, da `Info.plist` (`CFBundleShortVersionString` e `CFBundleVersion`).
+- N è un contatore unico per app: il più alto fra il +N del file e quelli dei tag `v*` (beta comprese), più 1.
+- Una beta di una X.Y.Z già rilasciata è rifiutata; una nuova release della stessa X.Y.Z no.
+
+```yaml
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [beta, release]
+        default: beta
+
+permissions:
+  contents: read
+
+jobs:
+  versione:
+    permissions:
+      contents: write # push del tag
+    uses: camillobucciarelli/officina/.github/workflows/versione.yml@<sha>
+    with:
+      channel: ${{ inputs.channel }}
+
+  # Segnaposto: i job di build e pubblicazione.
+  build:
+    needs: versione
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.versione.outputs.tag }}
+```
+
+Se un job successivo fallisce, usare "Re-run failed jobs": riparte con lo stesso tag. "Re-run all jobs" riesegue anche `versione` e crea un nuovo numero e un nuovo tag.
+
+I job di release stanno nello stesso workflow: un tag creato con il token del workflow non avvia i workflow con `on: push: tags`.

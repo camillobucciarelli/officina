@@ -1,0 +1,46 @@
+# Calcola il numero di build e crea il tag della release. Contratto e esempio di chiamata: README.md.
+name: Versione
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: 'Canale: beta o release.'
+        type: string
+        required: true
+    outputs:
+      tag:
+        description: 'Il tag creato: vX.Y.Z+N o vX.Y.Z-beta+N.'
+        value: ${{ jobs.versione.outputs.tag }}
+
+permissions: {}
+
+jobs:
+  versione:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push del tag
+    # Uno alla volta: due avvii insieme calcolerebbero lo stesso N. `queue: max` tiene in coda anche il terzo.
+    concurrency:
+      group: officina-versione
+      queue: max
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Gli script di officina, allo stesso commit di questo workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .officina
+          persist-credentials: false
+      - name: Calcola e crea il tag
+        id: tag
+        env:
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          tag=$(.officina/script/release/versione.sh "$CHANNEL")
+          git push origin "$GITHUB_SHA:refs/tags/$tag"
+          echo "tag=$tag" | tee -a "$GITHUB_OUTPUT"
