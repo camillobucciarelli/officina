@@ -1,9 +1,8 @@
 #!/bin/bash
 # Uploads a file to the Cloudflare R2 bucket via its S3 API (curl's SigV4, no aws CLI). An existing
-# object at the same key is replaced: the tag run of a version supersedes a manual run of it (release.yml
-# refuses manual runs of a version that already has its tag).
+# object at the same key is replaced: macos_pubblica.sh decides what may be.
 # The optional cache control is stored by R2 and honoured by the custom domain's edge cache.
-# Usage: r2_upload.sh <file> <object key> <content type> [cache control]
+# Usage: r2_upload.sh <file> <object key> <content type> [cache control]   (R2_ENDPOINT overrides the account endpoint, for the self-check)
 set -euo pipefail
 file=${1:?usage: r2_upload.sh <file> <key> <content type> [cache control]}
 key=${2:?usage: r2_upload.sh <file> <key> <content type> [cache control]}
@@ -21,5 +20,5 @@ printf 'user = "%s:%s"\n' "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" |
     -H "Content-Type: $type" \
     ${cache:+-H "Cache-Control: $cache"} \
     --upload-file "$file" \
-    "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com/$R2_BUCKET/$key"
+    "${R2_ENDPOINT:-https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com}/$R2_BUCKET/$key"
 echo "Uploaded $key ($sha)"

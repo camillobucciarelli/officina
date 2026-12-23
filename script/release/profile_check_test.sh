@@ -1,6 +1,6 @@
 #!/bin/bash
-# Self-check of profile_check.sh, run by ci.yml: what a signed app gives it (Info.plist, decoded profile, entitlements,
-# signing certificate) faked in a directory, for the Developer ID profile of the DMG and the Mac App Store one (#325).
+# Self-check of profile_check.sh, run by test.yml: what a signed app gives it (Info.plist, decoded profile, entitlements,
+# signing certificate) faked in a directory, for the Developer ID profile of the DMG and the Mac App Store one (postino#325).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
@@ -24,7 +24,7 @@ profile() {
 <key>DeveloperCertificates</key><array><data>${3:-$cert}</data></array>
 <key>Entitlements</key><dict>${4:-$granted}</dict>" "$tmp/profile.plist"
 }
-check() { plist "${2:-$signed}" "$tmp/entitlements.plist"; APPLE_TEAM_ID=TEAM tool/release/profile_check.sh "$tmp" "$1" 2>&1; }
+check() { plist "${2:-$signed}" "$tmp/entitlements.plist"; APPLE_TEAM_ID=TEAM script/release/profile_check.sh "$tmp" "$1" 2>&1; }
 passes() { check "$2" > /dev/null || { echo "should pass: $1: $(check "$2")"; exit 1; }; }
 fails() { # <case> <kind> <what the error must name> [signed entitlements]
   local out

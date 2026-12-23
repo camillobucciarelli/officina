@@ -11,5 +11,5 @@ trap 'rm -rf "$staging"' EXIT
 ditto "$app" "$staging/$(basename "$app")"
 ln -s /Applications "$staging/Applications"
 mkdir -p "$(dirname "$dmg")"
-hdiutil create -volname Postino -srcfolder "$staging" -fs HFS+ -format UDZO -ov "$dmg"
+hdiutil create -volname "$(basename "$app" .app)" -srcfolder "$staging" -fs HFS+ -format UDZO -ov "$dmg"
 codesign --force --timestamp --sign "$identity" "$dmg"

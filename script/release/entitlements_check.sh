@@ -7,7 +7,7 @@
 set -euo pipefail
 signed=${1:?usage: entitlements_check.sh <entitlements> <profile>}
 profile=${2:?usage: entitlements_check.sh <entitlements> <profile>}
-fail() { echo "::error::$1 (#270)" >&2; exit 1; }
+fail() { echo "::error::$1 (postino#270)" >&2; exit 1; }
 print() { /usr/libexec/PlistBuddy -c "Print :$1" "$2" 2> /dev/null; }
 # An array prints as "Array {", one element per line, "}": its elements; anything else is one value.
 values() {

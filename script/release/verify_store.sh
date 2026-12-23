@@ -1,5 +1,5 @@
 #!/bin/bash
-# The Mac App Store variant (#325, ADR 0021) before its upload, verify.sh's twin: the bundle the Store accepts
+# The Mac App Store variant (postino#325, postino ADR 0021) before its upload, verify.sh's twin: the bundle the Store accepts
 # (store_bundle_check.sh), signed with Apple Distribution and the Mac App Store profile that authorizes its keychain
 # access group and entitlements (profile_check.sh), readable by everyone once root owns it (readable_check.sh), and
 # the .pkg signed with the Mac Installer certificate.
@@ -10,7 +10,7 @@ app=${1:?usage: verify_store.sh <app> <pkg>}
 pkg=${2:?usage: verify_store.sh <app> <pkg>}
 : "${APPLE_TEAM_ID:?}"
 here=$(dirname "$0")
-fail() { echo "::error::$1 (#325)" >&2; exit 1; }
+fail() { echo "::error::$1 (postino#325)" >&2; exit 1; }
 
 codesign --verify --deep --strict --verbose=2 "$app"
 "$here/store_bundle_check.sh" "$app"

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Writes the Sparkle appcast (#122) of a notarized DMG: one item whose enclosure is <download url prefix><dmg name>,
+# Writes the Sparkle appcast (postino#122) of a notarized DMG: one item whose enclosure is <download url prefix><dmg name>,
 # sparkle:version and sparkle:shortVersionString read from the app inside (CFBundleVersion, X.Y.Z), the DMG's
 # EdDSA signature and, since the app sets SURequireSignedFeed, the feed's own. Then checks the result as Sparkle
 # would: a feed that does not verify never leaves the job.

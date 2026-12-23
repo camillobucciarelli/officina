@@ -2,7 +2,7 @@
 # Imports the Developer ID p12 into a per-job keychain under $RUNNER_TEMP with a random password, puts it
 # first in the user search list and exports SIGNING_IDENTITY (the certificate hash) to later steps.
 # keychain_delete.sh undoes all of it. The login keychain is never modified.
-# The Mac App Store variant (#325, ADR 0021) passes its own p12 and the certificate names (alternatives split by |):
+# The Mac App Store variant (postino#325, postino ADR 0021) passes its own p12 and the certificate names (alternatives split by |):
 # SIGNING_CERTIFICATE for SIGNING_IDENTITY, and INSTALLER_CERTIFICATE, which also exports INSTALLER_IDENTITY: the
 # certificate's full name, since productbuild --sign takes a name, not a hash.
 set -euo pipefail

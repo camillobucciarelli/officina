@@ -1,12 +1,12 @@
 #!/bin/bash
-# The Mac App Store variant (#325, ADR 0021) is a bundle the Store accepts and updates by itself: no Sparkle (framework,
+# The Mac App Store variant (postino#325, postino ADR 0021) is a bundle the Store accepts and updates by itself: no Sparkle (framework,
 # link, SU* keys or the mach-lookup exceptions of its installer, which App Review rejects), the App Sandbox on, the
-# category, the encryption answer of ADR 0022 and the privacy manifests (the app's, sqlcipher's and cnativeapi's).
-# Runs on any signed build of the variant: ci.yml checks the ad-hoc signed one, verify_store.sh the release.
+# category, the encryption answer of postino ADR 0022 and every privacy manifest it ships.
+# Runs on any signed build of the variant: macos.yml checks the ad-hoc signed one, verify_store.sh the release.
 # Usage: store_bundle_check.sh <app>
 set -euo pipefail
 app=${1:?usage: store_bundle_check.sh <app>}
-fail() { echo "::error::$1 (#325)" >&2; exit 1; }
+fail() { echo "::error::$1 (postino#325)" >&2; exit 1; }
 plist="$app/Contents/Info.plist"
 [ -f "$plist" ] || fail "No Info.plist in $app"
 value() { /usr/libexec/PlistBuddy -c "Print :$1" "$2" 2> /dev/null; }
@@ -23,17 +23,16 @@ links=$(otool -L "$executable") || fail "otool cannot read $executable"
 ! grep -qi sparkle <<< "$links" || fail "$executable links Sparkle"
 su=$(keys "$plist" | grep '^SU' | paste -sd , -) || true
 [ -z "$su" ] || fail "Sparkle keys in Info.plist: $su"
-[ "$(value LSApplicationCategoryType "$plist")" = public.app-category.productivity ] ||
-  fail "LSApplicationCategoryType is not public.app-category.productivity"
-# ADR 0022: exempt from providing documentation (France excluded), not "no encryption". true needs the code of an
-# approved document, which Postino has not: App Store Connect rejects the upload (90592), as it does an empty code.
-[ "$(value ITSAppUsesNonExemptEncryption "$plist")" = false ] || fail "ITSAppUsesNonExemptEncryption is not false (ADR 0022)"
+[[ $(value LSApplicationCategoryType "$plist") == public.app-category.* ]] ||
+  fail "LSApplicationCategoryType is not a public.app-category.*"
+# postino ADR 0022: exempt from providing documentation (France excluded), not "no encryption". true needs the code of an
+# approved document, which the apps have not: App Store Connect rejects the upload (90592), as it does an empty code.
+[ "$(value ITSAppUsesNonExemptEncryption "$plist")" = false ] || fail "ITSAppUsesNonExemptEncryption is not false (postino ADR 0022)"
 code=$(keys "$plist" | grep -x ITSEncryptionExportComplianceCode) || true
-[ -z "$code" ] || fail "ITSEncryptionExportComplianceCode in Info.plist without an approved document (ADR 0022)"
-for manifest in Resources/PrivacyInfo.xcprivacy Frameworks/{sqlcipher,cnativeapi}.framework/Resources/PrivacyInfo.xcprivacy; do
-  manifest="$app/Contents/$manifest"
-  plutil -lint -s "$manifest" 2> /dev/null || fail "No valid privacy manifest at ${manifest#"$app"/}"
-done
+[ -z "$code" ] || fail "ITSEncryptionExportComplianceCode in Info.plist without an approved document (postino ADR 0022)"
+while IFS= read -r manifest; do
+  plutil -lint -s "$manifest" > /dev/null 2>&1 || fail "No valid privacy manifest at ${manifest#"$app"/}"
+done < <(find "$app" -name PrivacyInfo.xcprivacy)
 
 entitlements=$(mktemp)
 trap 'rm -f "$entitlements"' EXIT

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Self-check of testflight_upload.sh, run by ci.yml, with a fake xcrun in the PATH: the Defaults.properties error is
+# Self-check of testflight_upload.sh, run by test.yml, with a fake xcrun in the PATH: the Defaults.properties error is
 # retried and then succeeds (3 calls, exit 0), any other error fails at once (1 call, same exit code), and four
 # Defaults.properties failures give up (4 calls). The platform reaches altool's -t: ios by default, macos for the .pkg.
 set -euo pipefail

@@ -1,8 +1,8 @@
 #!/bin/bash
-# Self-check of appcast.sh, run by ci.yml: with a throwaway key pair and a fake app in a DMG it writes a signed
+# Self-check of appcast.sh, run by test.yml: with a throwaway key pair and a fake app in a DMG it writes a signed
 # appcast pointing at the versioned DMG, and Sparkle's sign_update refuses that appcast once tampered with.
 # A key that does not match the app's SUPublicEDKey, or no key at all, stops it.
-# Resolves the Sparkle package (Sparkle's own tools) unless SPARKLE_BIN points at them.
+# Downloads the Sparkle package (Sparkle's own tools) unless SPARKLE_BIN points at them.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fails() { if "$@" > /dev/null 2>&1; then echo "passed but should fail: $*"; exit 1; fi; }
@@ -10,9 +10,12 @@ fails() { if "$@" > /dev/null 2>&1; then echo "passed but should fail: $*"; exit
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if [ -z "${SPARKLE_BIN:-}" ]; then
-  xcodebuild -resolvePackageDependencies -project macos/Runner.xcodeproj -scheme Runner \
-    -clonedSourcePackagesDirPath "$work/packages" > /dev/null
-  export SPARKLE_BIN="$work/packages/artifacts/sparkle/Sparkle/bin"
+  # The archive and checksum of Sparkle's Package.swift, 2.10.1: what SwiftPM resolves.
+  curl -fsSL --retry 3 -o "$work/sparkle.zip" \
+    https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-for-Swift-Package-Manager.zip
+  echo "4c2e48a3e50ebcc2c88a58a4c7264a1a99c3c31857ce754357afb9cdb323022a  $work/sparkle.zip" | shasum -a 256 -c - > /dev/null
+  ditto -x -k "$work/sparkle.zip" "$work/sparkle"
+  export SPARKLE_BIN="$work/sparkle/bin"
 fi
 
 # Two throwaway Ed25519 pairs, "private public" each, in Sparkle's format (base64 of the raw 32 bytes).
@@ -39,7 +42,7 @@ cat > "$app/Contents/Info.plist" <<EOF
   <key>CFBundleName</key><string>Postino</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.2.3</string>
-  <key>CFBundleVersion</key><string>$(tool/release/build_number.sh 1.2.3)</string>
+  <key>CFBundleVersion</key><string>1002003</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>SUPublicEDKey</key><string>$public</string>
   <key>SURequireSignedFeed</key><true/>
@@ -52,7 +55,7 @@ dmg="$work/Postino-1.2.3.dmg"
 hdiutil create -quiet -fs HFS+ -volname Postino -srcfolder "$work/dmg" "$dmg"
 prefix=https://example.test/macos/1.2.3/
 
-SPARKLE_ED_PRIVATE_KEY=$private tool/release/appcast.sh "$dmg" "$prefix" "$work/appcast.xml" > /dev/null
+SPARKLE_ED_PRIVATE_KEY=$private script/release/appcast.sh "$dmg" "$prefix" "$work/appcast.xml" > /dev/null
 grep -q "url=\"${prefix}Postino-1.2.3.dmg\"" "$work/appcast.xml" || { echo "enclosure is not the versioned DMG"; exit 1; }
 grep -q '<sparkle:version>1002003</sparkle:version>' "$work/appcast.xml" || { echo "sparkle:version is not the build number"; exit 1; }
 grep -q '<sparkle:shortVersionString>1.2.3</sparkle:shortVersionString>' "$work/appcast.xml" ||
@@ -62,6 +65,6 @@ grep -q '<sparkle:shortVersionString>1.2.3</sparkle:shortVersionString>' "$work/
 sed 's|example.test|exampla.test|' "$work/appcast.xml" > "$work/tampered.xml"
 fails sh -c 'printf %s "$1" | "$SPARKLE_BIN/sign_update" --verify --ed-key-file - "$2"' _ "$private" "$work/tampered.xml"
 
-fails env SPARKLE_ED_PRIVATE_KEY="$other" tool/release/appcast.sh "$dmg" "$prefix" "$work/other.xml"
-fails env SPARKLE_ED_PRIVATE_KEY= tool/release/appcast.sh "$dmg" "$prefix" "$work/none.xml"
+fails env SPARKLE_ED_PRIVATE_KEY="$other" script/release/appcast.sh "$dmg" "$prefix" "$work/other.xml"
+fails env SPARKLE_ED_PRIVATE_KEY= script/release/appcast.sh "$dmg" "$prefix" "$work/none.xml"
 echo "appcast.sh ok"

@@ -1,8 +1,8 @@
 #!/bin/bash
-# The embedded provisioning profile of a signed app and the entitlements it carries (#270): the team's, of the right
+# The embedded provisioning profile of a signed app and the entitlements it carries (postino#270): the team's, of the right
 # kind, not expired, for the app's identifier, authorizing the keychain access group of the Data Protection keychain,
 # the certificate that signed the app and every restricted entitlement (entitlements_check.sh).
-# The kind: developer-id provisions all devices; app-store (the Mac App Store, #325) names none. A Development profile
+# The kind: developer-id provisions all devices; app-store (the Mac App Store, postino#325) names none. A Development profile
 # names devices: it passes notarization and spctl, then the app launches on no other Mac.
 # Given a directory instead of an app, it checks what it holds as the app would give it: Info.plist, profile.plist
 # (decoded), entitlements.plist and cert0 (the signing certificate, DER), as profile_check_test.sh does.
@@ -11,7 +11,7 @@ set -euo pipefail
 app=${1:?usage: profile_check.sh <app|dir> <developer-id|app-store>}
 kind=${2:?usage: profile_check.sh <app|dir> <developer-id|app-store>}
 team=${APPLE_TEAM_ID:?}
-fail() { echo "::error::$1 (#270)" >&2; exit 1; }
+fail() { echo "::error::$1 (postino#270)" >&2; exit 1; }
 
 if [ -d "$app/Contents" ]; then
   dir=$(mktemp -d)

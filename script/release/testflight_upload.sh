@@ -1,5 +1,5 @@
 #!/bin/bash
-# Uploads an IPA (or, with macos, the Mac App Store .pkg, #325) to App Store Connect (TestFlight) with the API key. altool reads AuthKey_<id>.p8 from
+# Uploads an IPA (or, with macos, the Mac App Store .pkg, postino#325) to App Store Connect (TestFlight) with the API key. altool reads AuthKey_<id>.p8 from
 # API_PRIVATE_KEYS_DIR, a temporary directory deleted on exit. App Store Connect refuses a build number already
 # uploaded for the version, so a rerun of a released version fails here: that is the only duplicate guard.
 # Usage: testflight_upload.sh <ipa|pkg> [ios|macos]
@@ -15,7 +15,7 @@ keys=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/asc-key.XXXXXX")
 trap 'rm -rf "$keys"' EXIT
 trap 'exit 1' HUP INT TERM
 (umask 077 && printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | base64 -D > "$keys/AuthKey_$APP_STORE_CONNECT_KEY_ID.p8")
-# altool sometimes times out fetching Defaults.properties from Apple (packet loss, #299): only that error is retried,
+# altool sometimes times out fetching Defaults.properties from Apple (packet loss, postino#299): only that error is retried,
 # 4 attempts in all, waiting 30/60/120 s (UPLOAD_RETRY_WAIT_UNIT overrides the 30 s, for the self-check).
 log="$keys/upload.log"
 wait=${UPLOAD_RETRY_WAIT_UNIT:-30}

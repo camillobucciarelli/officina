@@ -1,5 +1,5 @@
 #!/bin/bash
-# Self-check of entitlements_check.sh, run by ci.yml: fake signed entitlements against a fake decoded profile.
+# Self-check of entitlements_check.sh, run by test.yml: fake signed entitlements against a fake decoded profile.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
@@ -10,7 +10,7 @@ plist '<key>Entitlements</key><dict>
 <key>com.apple.developer.team-identifier</key><string>TEAM</string>
 <key>keychain-access-groups</key><array><string>TEAM.*</string></array>
 </dict>' "$tmp/profile.plist"
-check() { plist "$1" "$tmp/signed.plist"; tool/release/entitlements_check.sh "$tmp/signed.plist" "$tmp/profile.plist" 2>&1; }
+check() { plist "$1" "$tmp/signed.plist"; script/release/entitlements_check.sh "$tmp/signed.plist" "$tmp/profile.plist" 2>&1; }
 passes() { check "$2" > /dev/null || { echo "should pass: $1"; exit 1; }; }
 fails() { # $3: what the error must name
   local out

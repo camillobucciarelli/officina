@@ -1,6 +1,6 @@
 #!/bin/bash
 # Gatekeeper's view of the release: signature, notarization and stapled tickets of the app and the DMG; and the
-# Developer ID provisioning profile with the keychain access group of the Data Protection keychain (#270).
+# Developer ID provisioning profile with the keychain access group of the Data Protection keychain (postino#270).
 # Usage: APPLE_TEAM_ID=<team> verify.sh <app> <dmg>
 set -euo pipefail
 app=${1:?usage: verify.sh <app> <dmg>}

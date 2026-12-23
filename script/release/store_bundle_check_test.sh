@@ -1,5 +1,5 @@
 #!/bin/bash
-# Self-check of store_bundle_check.sh, run by ci.yml: a fake ad-hoc signed bundle that passes, then one defect at a time.
+# Self-check of store_bundle_check.sh, run by test.yml: a fake ad-hoc signed bundle that passes, then one defect at a time.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
@@ -37,7 +37,7 @@ app() {
   sign
 }
 sign() { codesign --force --sign - --entitlements "$tmp/e.plist" "$tmp/Postino.app" 2> /dev/null; }
-check() { tool/release/store_bundle_check.sh "$tmp/Postino.app" 2>&1; }
+check() { script/release/store_bundle_check.sh "$tmp/Postino.app" 2>&1; }
 fails() { # <case> <what the error must name>; the bundle is already built
   local out
   if out=$(check); then echo "should fail: $1"; exit 1; fi
@@ -57,8 +57,10 @@ fails "Sparkle framework" 'Contents/Frameworks/Sparkle.framework'
 app "$plist_keys<key>SUFeedURL</key><string>https://example.com/appcast.xml</string>" "$sandbox"
 fails "SU* key" 'SUFeedURL'
 app "${plist_keys/productivity/utilities}" "$sandbox"
+check > /dev/null || { echo "another category should pass: $(check)"; exit 1; }
+app "${plist_keys/public.app-category.productivity/}" "$sandbox"
 fails "category" 'LSApplicationCategoryType'
-# ADR 0022: true without the code of an approved document is App Store Connect's error 90592.
+# postino ADR 0022: true without the code of an approved document is App Store Connect's error 90592.
 app "${plist_keys/NonExemptEncryption<\/key><false\/>/NonExemptEncryption</key><true/>}" "$sandbox"
 fails "encryption true" 'ITSAppUsesNonExemptEncryption'
 app "${plist_keys/<key>ITSAppUsesNonExemptEncryption<\/key><false\/>/}" "$sandbox"
@@ -66,10 +68,10 @@ fails "encryption missing" 'ITSAppUsesNonExemptEncryption'
 app "$plist_keys<key>ITSEncryptionExportComplianceCode</key><string></string>" "$sandbox"
 fails "empty compliance code" 'ITSEncryptionExportComplianceCode'
 app "$plist_keys" "$sandbox"
-rm "$tmp/Postino.app/Contents/Frameworks/cnativeapi.framework/Versions/A/Resources/PrivacyInfo.xcprivacy"
+echo '<broken' > "$tmp/Postino.app/Contents/Frameworks/cnativeapi.framework/Versions/A/Resources/PrivacyInfo.xcprivacy"
 fails "framework privacy manifest" 'cnativeapi.framework'
 app "$plist_keys" "$sandbox"
-rm "$tmp/Postino.app/Contents/Resources/PrivacyInfo.xcprivacy"
+echo '<broken' > "$tmp/Postino.app/Contents/Resources/PrivacyInfo.xcprivacy"
 fails "app privacy manifest" 'Contents/Resources/PrivacyInfo.xcprivacy'
 app "$plist_keys" "$sandbox"
 rm "$tmp/Postino.app/Contents/MacOS/Postino"

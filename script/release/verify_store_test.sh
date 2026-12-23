@@ -1,5 +1,5 @@
 #!/bin/bash
-# Self-check of verify_store.sh, run by ci.yml: its own checks (who signed the app and the .pkg, no get-task-allow)
+# Self-check of verify_store.sh, run by test.yml: its own checks (who signed the app and the .pkg, no get-task-allow)
 # with a fake codesign and pkgutil in the PATH. The bundle and profile checks it runs have their own self-checks, so
 # here they are stubs next to a copy of the script.
 set -euo pipefail
@@ -9,7 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/bin" "$tmp/release"
 cp "$src/verify_store.sh" "$tmp/release/"
 for stub in store_bundle_check.sh profile_check.sh; do printf '#!/bin/bash\nexit 0\n' > "$tmp/release/$stub"; done
-# Fails on demand, to prove verify_store.sh runs it (#340).
+# Fails on demand, to prove verify_store.sh runs it (postino#340).
 printf '#!/bin/bash\n[ -z "$FAKE_UNREADABLE" ] || { echo "::error::Not readable by everyone" >&2; exit 1; }\n' \
   > "$tmp/release/readable_check.sh"
 cat > "$tmp/bin/codesign" <<'FAKE'

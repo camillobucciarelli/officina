@@ -1,6 +1,6 @@
 #!/bin/bash
-# Self-check of keychain_create.sh, run by ci.yml, with a fake `security` (and `pkill`) in the PATH: the identities it
-# exports for the DMG (Developer ID hash) and for the Mac App Store (#325: Apple Distribution hash, installer full
+# Self-check of keychain_create.sh, run by test.yml, with a fake `security` (and `pkill`) in the PATH: the identities it
+# exports for the DMG (Developer ID hash) and for the Mac App Store (postino#325: Apple Distribution hash, installer full
 # name), only the team's, and the productbuild access to the key only when an installer identity is asked for.
 set -euo pipefail
 script=$(cd "$(dirname "$0")" && pwd)/keychain_create.sh

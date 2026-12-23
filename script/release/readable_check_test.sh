@@ -1,6 +1,6 @@
 #!/bin/bash
-# Self-check of readable_check.sh, run by ci.yml: a fake app with one file or folder at a time made unreadable, and
-# the app as sign_app.sh leaves it (fake codesign in the PATH) from a profile written with release.yml's umask 077 (#340).
+# Self-check of readable_check.sh, run by test.yml: a fake app with one file or folder at a time made unreadable, and
+# the app as sign_app.sh leaves it (fake codesign in the PATH) from a profile written with macos.yml's umask 077 (postino#340).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
@@ -15,7 +15,7 @@ reset() {
   plutil -insert CFBundleIdentifier -string app.postino "$app/Contents/Info.plist"
   chmod -R a+rX "$app"
 }
-check() { tool/release/readable_check.sh "$app" 2>&1; }
+check() { script/release/readable_check.sh "$app" 2>&1; }
 passes() { check > /dev/null || { echo "should pass: $1: $(check)"; exit 1; }; }
 fails() { # $2: what the error must name
   local out
@@ -35,7 +35,7 @@ fails "folder only its owner searches" "X.framework"
 reset
 chmod 744 "$app/Contents/Frameworks/X.framework"
 fails "folder readable but not searchable" "X.framework"
-if tool/release/readable_check.sh "$tmp/none.app" 2> /dev/null; then echo "should fail: no app"; exit 1; fi
+if script/release/readable_check.sh "$tmp/none.app" 2> /dev/null; then echo "should fail: no app"; exit 1; fi
 
 reset
 mkdir "$tmp/bin"
@@ -43,7 +43,7 @@ printf '#!/bin/bash\ncase "$*" in *--entitlements\\ -*) echo "<plist><dict/></pl
 chmod +x "$tmp/bin/codesign"
 (umask 077 && printf x > "$tmp/profile")
 PATH="$tmp/bin:$PATH" SIGNING_IDENTITY=X APPLE_TEAM_ID=TEAM PROVISION_PROFILE="$tmp/profile" \
-  tool/release/sign_app.sh "$app" > /dev/null
+  script/release/sign_app.sh "$app" > /dev/null
 [ -f "$app/Contents/embedded.provisionprofile" ] || { echo "sign_app.sh did not embed the profile"; exit 1; }
 passes "profile written with umask 077, embedded by sign_app.sh"
 echo "readable_check.sh ok"
