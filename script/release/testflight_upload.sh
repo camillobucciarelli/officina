@@ -14,7 +14,7 @@ keys=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/asc-key.XXXXXX")
 # A cancelled job gets SIGTERM, which skips an EXIT-only trap: the decoded key must not outlive the run.
 trap 'rm -rf "$keys"' EXIT
 trap 'exit 1' HUP INT TERM
-(umask 077 && printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | base64 -D > "$keys/AuthKey_$APP_STORE_CONNECT_KEY_ID.p8")
+(umask 077 && printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | base64 -d > "$keys/AuthKey_$APP_STORE_CONNECT_KEY_ID.p8")
 # altool sometimes times out fetching Defaults.properties from Apple (packet loss, postino#299): only that error is retried,
 # 4 attempts in all, waiting 30/60/120 s (UPLOAD_RETRY_WAIT_UNIT overrides the 30 s, for the self-check).
 log="$keys/upload.log"

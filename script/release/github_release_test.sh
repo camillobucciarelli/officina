@@ -22,7 +22,7 @@ case $comando in
     [ -e "$STATO/bozza" ] || [ -e "$STATO/pubblicata" ] || { echo "release not found" >&2; exit 1; }
     bozza=false
     [ ! -e "$STATO/bozza" ] || bozza=true
-    ls "$STATO/file" | jq -Rn --argjson b "$bozza" '{isDraft: $b, assets: [inputs | {name: .}]}' ;;
+    ls "$STATO/file" | jq -Rn --argjson b "$bozza" '{isDraft: $b, assets: [inputs | {name: ., state: (env.STATO_FILE // "uploaded")}]}' ;;
   create)
     allega "$@"
     touch "$STATO/pubblicata" ;;
@@ -63,6 +63,10 @@ online "DMG diverso: fermo, release intatta" uno
 if pubblica beta app Prova.zip; then fallito "file nuovo in una release immutabile"; fi
 MUTABILE=1 pubblica beta app Prova.zip || fallito "file nuovo"
 online "un altro file si aggiunge se la release non è immutabile" app Prova.zip
+
+echo troncato > "$STATO/file/Prova.zip"
+STATO_FILE=starter MUTABILE=1 pubblica beta app Prova.zip || fallito "file a metà"
+online "un file rimasto a metà si ricarica" app Prova.zip
 
 nuovo
 touch "$STATO/bozza"
