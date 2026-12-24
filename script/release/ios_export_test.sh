@@ -43,7 +43,7 @@ opzione() { plutil -extract "$1" raw -o - "$tmp/opzioni.plist"; }
   'app-store-connect export automatic ABCDE12345' ] || { cat "$tmp/opzioni.plist"; exit 1; }
 grep -qF -- '-archivePath App.xcarchive' "$tmp/args" && grep -qF -- '-authenticationKeyID ID -authenticationKeyIssuerID EMITTENTE' "$tmp/args" ||
   { cat "$tmp/args"; exit 1; }
-rifiuta 'App Manager o Admin' ESITO=70
+rifiuta 'il ruolo Admin' ESITO=70
 rifiuta 'un solo IPA' IPA=
 rifiuta 'un solo IPA' IPA='A B'
 rifiuta 'Team ID' APPLE_TEAM_ID='abc</string>'

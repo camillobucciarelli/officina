@@ -35,7 +35,7 @@ mkdir "$fuori"
 xcodebuild -exportArchive -archivePath "$archivio" -exportOptionsPlist "$tmp/opzioni.plist" -exportPath "$fuori" \
   -allowProvisioningUpdates -authenticationKeyPath "$tmp/AuthKey.p8" -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" \
   -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID" >&2 ||
-  errore "Export fallito: se Xcode non ha potuto creare certificato o profili, la chiave API deve avere il ruolo App Manager o Admin."
+  errore "Export fallito: se Xcode non ha potuto creare certificato o profili, la chiave API deve avere il ruolo Admin."
 ipa=("$fuori"/*.ipa)
 [ "${#ipa[@]}" -eq 1 ] && [ -f "${ipa[0]}" ] || errore "Serve un solo IPA: ${ipa[*]}"
 printf '%s\n' "${ipa[0]}"

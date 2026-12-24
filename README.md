@@ -461,7 +461,7 @@ jobs:
 
 ### Chiamata
 
-Il chiamante concede `contents: read` e passa `ENV_DART_DEFINE` (facoltativo), `APPLE_TEAM_ID`, `APP_STORE_CONNECT_API_KEY_BASE64`, `APP_STORE_CONNECT_KEY_ID` e `APP_STORE_CONNECT_ISSUER_ID`, gli stessi segreti di [macOS](#segreti). La chiave API deve avere il ruolo App Manager o Admin.
+Il chiamante concede `contents: read` e passa `ENV_DART_DEFINE` (facoltativo), `APPLE_TEAM_ID`, `APP_STORE_CONNECT_API_KEY_BASE64`, `APP_STORE_CONNECT_KEY_ID` e `APP_STORE_CONNECT_ISSUER_ID`, gli stessi segreti di [macOS](#segreti). La chiave API deve avere il ruolo Admin: con App Manager si può caricare, ma Apple non fa usare a una chiave i certificati che gestisce lei.
 
 ```yaml
   ios:
