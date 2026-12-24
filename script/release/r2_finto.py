@@ -1,7 +1,7 @@
 """R2 finto per i test: GET, HEAD e PUT su <cartella>/r2, con l'elenco dei PUT in <cartella>/put e la porta in
 <cartella>/porta. Le richieste elencate in <cartella>/rotte ("PUT /bucket/chiave") rispondono 403.
 Uso: r2_finto.py <cartella>"""
-import http.server, os, sys
+import http.server, os, socketserver, sys
 radice = sys.argv[1]
 class R2(http.server.BaseHTTPRequestHandler):
     def rispondi(self, stato, corpo=b""):
@@ -34,8 +34,9 @@ class R2(http.server.BaseHTTPRequestHandler):
         with open(radice + "/put", "a") as f:
             f.write(self.path.removeprefix("/bucket/") + "\n")
         self.rispondi(200)
-server = http.server.HTTPServer(("127.0.0.1", 0), R2)
+# Non HTTPServer: all'avvio cerca il nome della macchina nel DNS, e sui runner macOS può metterci troppo.
+server = socketserver.TCPServer(("127.0.0.1", 0), R2)
 with open(radice + "/porta.tmp", "w") as f:
-    f.write(str(server.server_port))
+    f.write(str(server.server_address[1]))
 os.rename(radice + "/porta.tmp", radice + "/porta")
 server.serve_forever()
