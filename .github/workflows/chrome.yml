@@ -89,5 +89,5 @@ jobs:
           CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID }}
           CHROME_WEB_STORE_BETA_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_BETA_EXTENSION_ID }}
         run: |
-          [ "$CHANNEL" != beta ] || CHROME_WEB_STORE_EXTENSION_ID=$CHROME_WEB_STORE_BETA_EXTENSION_ID
+          [ "$CHANNEL" != beta ] || export CHROME_WEB_STORE_EXTENSION_ID="$CHROME_WEB_STORE_BETA_EXTENSION_ID"
           .officina/script/release/chrome_upload.sh build/chrome/*.zip

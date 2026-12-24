@@ -9,7 +9,7 @@ trap '[ -z "$server" ] || kill "$server" 2> /dev/null || true; rm -rf "$tmp"' EX
 # Risponde con le righe di $tmp/risposte, in ordine: «<azione> <stato HTTP> <corpo>». Una richiesta diversa da quella
 # attesa, o senza le credenziali o il corpo giusti, riceve 599. Le azioni ricevute finiscono in $tmp/chiamate.
 cat > "$tmp/server.py" <<'PY'
-import http.server, os, sys, urllib.parse
+import http.server, os, socketserver, sys, urllib.parse
 radice = sys.argv[1]
 ELEMENTO = "v2/publishers/editore-1/items/" + "abcdefgh" * 4
 class Store(http.server.BaseHTTPRequestHandler):
@@ -44,9 +44,10 @@ class Store(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(testo.encode())
     do_GET = do_POST = servi
-server = http.server.HTTPServer(("127.0.0.1", 0), Store)
+# Non HTTPServer: all'avvio cerca il nome della macchina nel DNS, e sui runner macOS può metterci troppo.
+server = socketserver.TCPServer(("127.0.0.1", 0), Store)
 with open(radice + "/porta.tmp", "w") as f:
-    f.write(str(server.server_port))
+    f.write(str(server.server_address[1]))
 os.rename(radice + "/porta.tmp", radice + "/porta")
 server.serve_forever()
 PY
