@@ -7,47 +7,7 @@ tmp=$(mktemp -d)
 server=
 trap '[ -z "$server" ] || kill "$server" 2> /dev/null || true; rm -rf "$tmp"' EXIT
 
-# GET e PUT su $tmp/r2, con l'elenco dei PUT in $tmp/put. Le chiavi elencate in $tmp/rotte rispondono 403.
-cat > "$tmp/server.py" <<'EOF'
-import http.server, os, socketserver, sys
-radice = sys.argv[1]
-class R2(http.server.BaseHTTPRequestHandler):
-    def rispondi(self, stato, corpo=b""):
-        self.send_response(stato)
-        self.send_header("Content-Length", str(len(corpo)))
-        self.end_headers()
-        self.wfile.write(corpo)
-    def rotta(self):
-        try:
-            return f"{self.command} {self.path}" in open(radice + "/rotte").read().splitlines()
-        except FileNotFoundError:
-            return False
-    def do_GET(self):
-        file = radice + "/r2" + self.path
-        if self.rotta():
-            self.rispondi(403)
-        elif os.path.isfile(file):
-            self.rispondi(200, open(file, "rb").read())
-        else:
-            self.rispondi(404)
-    def do_PUT(self):
-        corpo = self.rfile.read(int(self.headers["Content-Length"]))
-        if self.rotta():
-            return self.rispondi(403)
-        file = radice + "/r2" + self.path
-        os.makedirs(os.path.dirname(file), exist_ok=True)
-        open(file, "wb").write(corpo)
-        with open(radice + "/put", "a") as f:
-            f.write(self.path.removeprefix("/bucket/") + "\n")
-        self.rispondi(200)
-# Non HTTPServer: all'avvio cerca il nome della macchina nel DNS, e sui runner macOS può metterci troppo.
-server = socketserver.TCPServer(("127.0.0.1", 0), R2)
-with open(radice + "/porta.tmp", "w") as f:
-    f.write(str(server.server_address[1]))
-os.rename(radice + "/porta.tmp", radice + "/porta")
-server.serve_forever()
-EOF
-python3 -I "$tmp/server.py" "$tmp" 2> /dev/null &
+python3 -I "${script%/*}/r2_finto.py" "$tmp" 2> /dev/null &
 server=$!
 for _ in $(seq 100); do [ -f "$tmp/porta" ] && break; sleep 0.1; done
 export R2_ACCESS_KEY_ID=test R2_SECRET_ACCESS_KEY=test R2_ACCOUNT_ID=test R2_BUCKET=bucket
