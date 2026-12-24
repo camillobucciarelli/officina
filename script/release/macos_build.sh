@@ -33,7 +33,8 @@ else
   if [ -n "${ENV_DART_DEFINE:-}" ]; then
     # Leggibile solo dal proprietario (mktemp); in RUNNER_TEMP, che il runner svuota anche se il job viene ucciso.
     definizioni=$(mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/dart-define.XXXXXX")
-    trap 'rm -f "$definizioni"' EXIT
+    finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+    trap 'esito=$?; rm -f "$definizioni"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
     printf '%s\n' "$ENV_DART_DEFINE" > "$definizioni"
     opzioni+=(--dart-define-from-file="$definizioni")
   else
@@ -69,3 +70,4 @@ fi
   echo "APP=$app"
   echo "NOME=$nome"
 } >> "$GITHUB_ENV"
+finito=1

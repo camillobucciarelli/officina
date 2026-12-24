@@ -20,7 +20,8 @@ key() { printf '%s' "$SPARKLE_ED_PRIVATE_KEY"; }
 # A folder with this DMG alone: generate_appcast lists every archive it finds there.
 work=$(mktemp -d)
 tools=$(mktemp -d)
-trap 'rm -rf "$work" "$tools"' EXIT
+finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+trap 'esito=$?; rm -rf "$work" "$tools"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
 bin=${SPARKLE_BIN:-$tools/sparkle/bin}
 if [ -z "${SPARKLE_BIN:-}" ]; then
   # The archive and checksum of Sparkle's Package.swift, 2.11.0.
@@ -40,3 +41,4 @@ signature=$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' "$work/appcast.x
 test -n "$signature" || { echo "::error::DMG not signed: SPARKLE_ED_PRIVATE_KEY does not match SUPublicEDKey?" >&2; exit 1; }
 key | "$bin/sign_update" --verify --ed-key-file - "$dmg" "$signature"
 cp "$work/appcast.xml" "$out"
+finito=1
