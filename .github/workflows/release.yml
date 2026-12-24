@@ -49,6 +49,17 @@ on:
         required: true
       MAS_PROVISION_PROFILE_BASE64:
         required: true
+      # Valori nell'environment `chrome-web-store` dell'app.
+      CHROME_WEB_STORE_CLIENT_ID:
+        required: true
+      CHROME_WEB_STORE_CLIENT_SECRET:
+        required: true
+      CHROME_WEB_STORE_REFRESH_TOKEN:
+        required: true
+      CHROME_WEB_STORE_PUBLISHER_ID:
+        required: true
+      CHROME_WEB_STORE_EXTENSION_ID:
+        required: true
 
 permissions: {}
 
@@ -128,3 +139,18 @@ jobs:
       MAS_CERTIFICATE_P12_BASE64: ${{ secrets.MAS_CERTIFICATE_P12_BASE64 }}
       MAS_CERTIFICATE_PASSWORD: ${{ secrets.MAS_CERTIFICATE_PASSWORD }}
       MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
+
+  chrome:
+    needs: [controlli, versione]
+    if: contains(fromJSON(needs.controlli.outputs.piattaforme), 'chrome')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/chrome.yml
+    with:
+      tag: ${{ needs.versione.outputs.tag }}
+    secrets:
+      CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
+      CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
+      CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
+      CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID }}
+      CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID }}

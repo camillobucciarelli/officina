@@ -33,7 +33,7 @@ La pubblicazione di una versione dell'app, avviata a mano da una persona con la 
 _Avoid_: deploy, ship
 
 **Canale**:
-Il tipo di una Release: `beta` o `release`. Gli store ricevono entrambi allo stesso modo; il Canale cambia solo il tag, la pre-release su GitHub e la pagina del sito che la mostra.
+Il tipo di una Release: `beta` o `release`. Gli store ricevono entrambi allo stesso modo; il Canale cambia solo il tag, la pre-release su GitHub e la pagina del sito che la mostra. Eccezione: il Chrome Web Store riceve solo `release`, perché con la sua API v2 un elemento ha una sola visibilità e una beta arriverebbe a tutti.
 _Avoid_: track, flavor
 
 **Numero di build**:

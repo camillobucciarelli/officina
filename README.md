@@ -105,9 +105,9 @@ Un workflow chiamato non può avere più permessi di quelli concessi dal chiaman
 
 - `controlli`: si ferma prima di creare il tag se qualcosa manca (vedi sotto).
 - `versione`: crea il tag ([Versione](#versione-versioneyml)).
-- `macos`: solo se è in `platforms` ([macOS](#macos-macosyml)).
+- `macos` e `chrome`: ognuno solo se è in `platforms` ([macOS](#macos-macosyml), [Chrome](#chrome-chromeyml)).
 
-`platforms` accetta `macos`, `ios`, `android`, `windows`, `linux` e `chrome`. Oggi è collegata solo `macos`: con un'altra, o con un nome sconosciuto, la release si ferma prima del tag.
+`platforms` accetta `macos`, `ios`, `android`, `windows`, `linux` e `chrome`. Oggi sono collegate solo `macos` e `chrome`: con un'altra, o con un nome sconosciuto, la release si ferma prima del tag.
 
 ### File dell'app
 
@@ -153,9 +153,15 @@ jobs:
       MAS_CERTIFICATE_P12_BASE64: ${{ secrets.MAS_CERTIFICATE_P12_BASE64 }}
       MAS_CERTIFICATE_PASSWORD: ${{ secrets.MAS_CERTIFICATE_PASSWORD }}
       MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
+      # Valori nell'environment `chrome-web-store`.
+      CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
+      CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
+      CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
+      CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID }}
+      CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID }}
 ```
 
-Che cosa contiene ogni segreto e dove si crea: [Segreti di macOS](#segreti). GitHub rifiuta il workflow se il file non ne passa uno; se invece il segreto è passato ma non esiste, arriva vuoto e lo trovano i controlli.
+Che cosa contiene ogni segreto e dove si crea: [Segreti di macOS](#segreti) e [Segreti di Chrome](#segreti-1). GitHub rifiuta il workflow se il file non ne passa uno; se invece il segreto è passato ma non esiste, arriva vuoto e lo trovano i controlli.
 
 ### Controlli prima del tag
 
@@ -221,6 +227,7 @@ I job di release stanno nello stesso workflow: un tag creato con il token del wo
 | `<piattaforma>/latest/<App>.<ext>` e `version.json` | solo release |
 
 - `version.json` è `{version, build, url}`; `url` punta al file con la versione.
+- Con `SOLO_BETA=true` anche una release scrive solo `beta-latest`: è la piattaforma ancora in prova. Il file con la versione e la GitHub Release ci sono comunque.
 - Un file extra può avere un nome fisso, senza versione: resta uguale in tutte le chiavi e nella GitHub Release.
 - `latest` e `beta-latest` avanzano solo se X.Y.Z **e** N sono maggiori o uguali a quelli pubblicati. Un hotfix di una linea vecchia esce quindi con i suoi file e la sua GitHub Release, senza essere offerto a chi ha una versione più nuova; il job lo segnala con un avviso.
 - Si può rilanciare con gli stessi file dopo un errore a metà. Con byte diversi per un file già pubblicato si ferma.
@@ -295,6 +302,49 @@ jobs:
 ```
 
 Nella release il job `pagina` è lo stesso, con la stessa `concurrency` e `needs` su tutte le piattaforme. Se fallisce, basta avviare `Site` a mano: non serve una nuova release.
+
+## Windows e Linux (`windows.yml`, `linux.yml`)
+
+Pubblicano l'app Flutter dal tag creato da `versione`: `<App>-<versione>.zip` per Windows, `<App>-<versione>.tar.gz` per Linux, con dentro una cartella `<App>-<versione>/`. I job:
+
+- `site`: compila su `windows-2022` o `ubuntu-24.04`, senza i segreti di pubblicazione, e prepara archivio e `version.json`.
+- `pubblica`: su una macchina nuova, con le regole di [Pubblicazione](#pubblicazione-pubblicash).
+
+| Input | Valore |
+| --- | --- |
+| `tag` | l'output `tag` di `versione` |
+| `app` | nome dell'app nei file, per esempio `Postino` |
+| `site-url` | `https://<dominio del bucket R2>`, senza `/` finale |
+| `solo-beta` (default `false`) | `true` finché la piattaforma è in prova: anche una release esce solo su `beta-latest`, e l'app riceve `APP_CHANNEL=beta`, così cerca lì gli aggiornamenti |
+
+Segreti, tutti nel repo: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`, `R2_BUCKET` e, facoltativo, `ENV_DART_DEFINE`. Il chiamante concede `contents: write`.
+
+```yaml
+  windows: # `linux` è uguale
+    needs: versione
+    permissions:
+      contents: write # GitHub Release
+    uses: camillobucciarelli/officina/.github/workflows/windows.yml@<sha>
+    with:
+      tag: ${{ needs.versione.outputs.tag }}
+      app: Prova
+      site-url: https://prova.example
+      solo-beta: true
+    secrets:
+      ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+```
+
+### Contratto dell'app
+
+- `.fvmrc` alla radice. Il comando è `flutter build <windows|linux> --release --build-number=N`, con `ENV_DART_DEFINE` come `--dart-define-from-file` e le costanti `APP_VERSION`, `APP_BUILD` e `APP_CHANNEL`.
+- `tool/ci/release_extra.sh` (facoltativo, eseguibile): aggiunge file al pacchetto prima dell'archivio. Riceve la piattaforma (`windows` o `linux`) e la cartella, un percorso assoluto, e come variabili `VERSION`, `BUILD` e `CHANNEL`. Su Windows gira in Git Bash.
+- Windows: `windows/CMakeLists.txt` copia il runtime Visual C++ accanto all'eseguibile (`InstallRequiredSystemLibraries`). Se manca una sua DLL la release si ferma, perché su un PC senza il Redistributable l'app non partirebbe.
+- Windows: `Runner.rc` è quello del modello di Flutter. La quarta parte di `FILEVERSION` è N mod 65536, controllata nell'eseguibile; il testo della versione resta `X.Y.Z+N`.
+- Linux: i pacchetti apt di compilazione sono quelli della Build nativa del Gate PR, letti da `pr.yml`.
 
 ## macOS (`macos.yml`)
 
@@ -430,3 +480,54 @@ Il chiamante concede `contents: read` e passa `ENV_DART_DEFINE` (facoltativo), `
 ```
 
 "Re-run failed jobs" su `store` riusa lo stesso archivio. App Store Connect rifiuta un numero di build già caricato: in quel caso il caricamento precedente era riuscito.
+
+## Chrome (`chrome.yml`)
+
+`.github/workflows/chrome.yml` pubblica l'estensione Chrome dal tag creato da `versione`, unico input. I job:
+
+- `build`: costruisce lo zip con l'hook dell'app, senza environment né segreti.
+- `store`: su una macchina nuova, senza eseguire codice dell'app, controlla che la versione dello zip sia quella del tag, lo carica sul Chrome Web Store (API v2) e lo manda in revisione. Dopo l'approvazione la versione esce da sola.
+
+Sullo store vanno solo le release. Con un tag beta gira solo `build`, `store` è saltato e il workflow riesce. Il motivo: nell'API v2 il pubblico non si sceglie a ogni invio ([`publishTarget` è stato tolto](https://developer.chrome.com/docs/webstore/api/migration)), vale l'unica visibilità salvata nell'elemento, quindi una beta arriverebbe a tutti. Per lo stesso motivo `store` si ferma prima di caricare se l'elemento non è pubblico.
+
+### Contratto dell'app
+
+- `tool/ci/release_chrome.sh` (obbligatorio, eseguibile) costruisce lo zip. Riceve, come variabili, `VERSION`, `BUILD` e `CHANNEL`; gira su `ubuntu-latest`, senza argomenti né segreti. È separato da `tool/ci/release.sh`, che se esiste sostituisce la build delle altre piattaforme.
+- Deve lasciare un solo zip in `build/chrome/`, con `manifest.json` alla radice e `version` uguale a `X.Y.Z.N`. Chrome accetta parti fino a 65535.
+- L'elemento si crea a mano nella dashboard e la prima versione si pubblica da lì: l'API non può farlo. Lo stesso vale dopo un cambio di visibilità.
+
+### Segreti
+
+Tutti nell'environment `chrome-web-store`, da creare prima della prima release; il chiamante li passa comunque per nome.
+
+| Segreto | Contenuto |
+| --- | --- |
+| `CHROME_WEB_STORE_CLIENT_ID`, `CHROME_WEB_STORE_CLIENT_SECRET` | client OAuth di Google Cloud |
+| `CHROME_WEB_STORE_REFRESH_TOKEN` | refresh token con lo scope `chromewebstore` |
+| `CHROME_WEB_STORE_PUBLISHER_ID` | ID dell'editore, dalla dashboard |
+| `CHROME_WEB_STORE_EXTENSION_ID` | ID dell'elemento |
+
+### Esempio di chiamata
+
+```yaml
+  chrome:
+    needs: versione
+    permissions:
+      contents: read
+    uses: camillobucciarelli/officina/.github/workflows/chrome.yml@<sha>
+    with:
+      tag: ${{ needs.versione.outputs.tag }}
+    secrets:
+      CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
+      CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
+      CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
+      CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID }}
+      CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID }}
+```
+
+### Riprendere una release fallita
+
+- "Re-run failed jobs" è sicuro e riusa lo stesso zip, conservato 30 giorni: se la versione è già in revisione o pubblicata il job finisce verde senza ricaricarla; se è approvata ma non pubblicata, la pubblica.
+- Se un'altra versione è in revisione, o approvata e non pubblicata, il job si ferma prima di caricare: si attende l'esito, o la si annulla dalla dashboard, e si rilancia.
+- Una versione respinta non si rimanda: serve una correzione e un nuovo tag.
+- Il job verde vuol dire "inviata", non "approvata": l'esito della revisione arriva per email e nella dashboard.
