@@ -8,7 +8,7 @@ Workflow GitHub Actions condivisi da copista, postino e custode
 - `controlli`: `dart format`, codice generato committato, `flutter analyze --fatal-infos`
 - `test`: i test senza il tag `golden`, su Linux; con `test-shards` maggiore di 1, un job per parte
 - `golden`: i test con il tag `golden`, su macOS
-- `sicurezza`: osv-scanner su `pubspec.lock` e gitleaks
+- `sicurezza`: osv-scanner su `pubspec.lock` e gitleaks su tutti i commit della PR o del push (`script/gate/gitleaks.sh`)
 - `changes`: rileva se la PR tocca codice nativo e quali piattaforme ha l'app, e prepara l'elenco delle parti dei test
 - `test-windows`: i test senza il tag `golden`, su `windows-2022`, a ogni PR se l'app ha `windows/`; diviso in parti come `test`
 - `build`: la Build nativa, un job per piattaforma, solo se la PR tocca codice nativo; senza firma e senza segreti
@@ -51,7 +51,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read # richiesto da gitleaks nel job `sicurezza`
 
 jobs:
   gate:
@@ -98,7 +97,7 @@ jobs:
       golden-runs-on: '["self-hosted","macOS"]'
 ```
 
-Un workflow chiamato non può avere più permessi di quelli concessi dal chiamante: il chiamante deve concedere `contents: read` e `pull-requests: read`.
+Un workflow chiamato non può avere più permessi di quelli concessi dal chiamante: il chiamante deve concedere `contents: read`.
 
 ## Versione (`versione.yml`)
 

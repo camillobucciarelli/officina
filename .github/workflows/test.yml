@@ -1,4 +1,4 @@
-# Controlli di officina stessa: script di release e sintassi dei workflow.
+# Controlli di officina stessa: script e sintassi dei workflow.
 name: Test
 
 on:
@@ -18,6 +18,9 @@ jobs:
       # Gli script che nelle release girano su Linux; tutti gli altri sono nel job `test-macos`.
       - name: Test degli script di release
         run: for t in versione tag macos_pubblica github_release; do "script/release/${t}_test.sh"; done
+      - name: Test dello script gitleaks del Gate PR
+        if: ${{ !cancelled() }}
+        run: script/gate/gitleaks_test.sh
       - name: actionlint
         if: ${{ !cancelled() }}
         env:
@@ -40,5 +43,5 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Test degli script di release
-        run: for t in script/release/*_test.sh; do echo "== $t"; "$t"; done
+      - name: Test degli script
+        run: for t in script/*/*_test.sh; do echo "== $t"; "$t"; done
