@@ -94,3 +94,4 @@ rm Info.plist
 rifiuta "nessun file di versione" release "Né pubspec.yaml né Info.plist"
 
 [ "$falliti" -eq 0 ] || { echo "$falliti falliti"; exit 1; }
+echo "versione.sh ok"
