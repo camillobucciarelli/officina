@@ -1,6 +1,6 @@
 #!/bin/bash
 # Uploads a file to the Cloudflare R2 bucket via its S3 API (curl's SigV4, no aws CLI). An existing
-# object at the same key is replaced: macos_pubblica.sh decides what may be.
+# object at the same key is replaced: pubblica.sh decides what may be.
 # The optional cache control is stored by R2 and honoured by the custom domain's edge cache.
 # Usage: r2_upload.sh <file> <object key> <content type> [cache control]   (R2_ENDPOINT overrides the account endpoint, for the self-check)
 set -euo pipefail

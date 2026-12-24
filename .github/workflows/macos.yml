@@ -125,7 +125,7 @@ jobs:
         run: |
           export PROVISION_PROFILE="$RUNNER_TEMP/site.provisionprofile"
           trap 'rm -f "$PROVISION_PROFILE"' EXIT
-          (umask 077 && printf '%s' "$MACOS_PROVISION_PROFILE_BASE64" | base64 -D > "$PROVISION_PROFILE")
+          (umask 077 && printf '%s' "$MACOS_PROVISION_PROFILE_BASE64" | base64 -d > "$PROVISION_PROFILE")
           .officina/script/release/sign_app.sh "$APP"
       - name: Notarizza l'app
         env:
@@ -174,9 +174,10 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write # GitHub Release
-    # Una alla volta: due release insieme leggerebbero lo stesso stato degli alias. `queue: max` tiene in coda anche la terza.
+    # Una alla volta, fra tutte le piattaforme e le release del repo: insieme leggerebbero lo stesso stato degli alias e
+    # creerebbero la stessa GitHub Release. Senza `queue: max` GitHub annulla il job in attesa quando ne arriva un altro.
     concurrency:
-      group: officina-macos-pubblica
+      group: officina-pubblica
       queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -189,20 +190,15 @@ jobs:
         with:
           name: macos-site
           path: release
-      - name: Versione, numero di build e canale dal tag
-        run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
-      - name: R2
+      - name: R2 e GitHub Release
         env:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
-        run: .officina/script/release/macos_pubblica.sh release
-      - name: GitHub Release
-        env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: .officina/script/release/github_release.sh "$TAG" release/*.dmg
+        run: .officina/script/release/pubblica.sh macos release
 
   # Indipendente da `site`: ognuno dei due può fallire e ripartire da solo.
   store:
@@ -274,7 +270,7 @@ jobs:
         run: |
           export PROVISION_PROFILE="$RUNNER_TEMP/store.provisionprofile"
           trap 'rm -f "$PROVISION_PROFILE"' EXIT
-          (umask 077 && printf '%s' "$MAS_PROVISION_PROFILE_BASE64" | base64 -D > "$PROVISION_PROFILE")
+          (umask 077 && printf '%s' "$MAS_PROVISION_PROFILE_BASE64" | base64 -d > "$PROVISION_PROFILE")
           .officina/script/release/sign_app.sh "$APP"
       - name: Pkg firmato
         run: |
