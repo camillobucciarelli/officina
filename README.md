@@ -301,7 +301,7 @@ Nella release il job `pagina` è lo stesso, con la stessa `concurrency` e `needs
 
 `.github/workflows/macos.yml` pubblica l'app macOS dal tag creato da `versione`, unico input. I job:
 
-- `build-site` e `build-store`: compilano le due varianti. Sono gli unici job che eseguono codice dell'app, e non ricevono le chiavi con cui si pubblica (App Store Connect, R2, Sparkle).
+- `build-site` e `build-store`: compilano le due varianti. Sono gli unici job che eseguono codice dell'app, e non ricevono certificati né chiavi.
 - `site`: firma con Developer ID, notarizza e prepara DMG, appcast di Sparkle e `version.json`. Non pubblica nulla.
 - `pubblica`: carica quei file su R2 e il DMG, con gli eventuali extra, nella GitHub Release del tag (prerelease per la beta).
 - `store`: firma e carica il pkg su App Store Connect. Non dipende da `site`.
@@ -315,7 +315,7 @@ Chiavi R2 e regole sono quelle di [Pubblicazione](#pubblicazione-pubblicash), co
 - `site` è la build predefinita, con Sparkle; `store` è il flavor `store` (schema Xcode `store`), senza Sparkle né chiavi `SU*`.
 - App Flutter: `.fvmrc` alla radice. Il comando è `flutter build macos --release --build-number=N`, con `--flavor store` per lo store, `ENV_DART_DEFINE` passato come `--dart-define-from-file` e le costanti `APP_VERSION`, `APP_BUILD` e `APP_CHANNEL` (`beta` o `release`). Xcode non firma: la firma ad hoc con gli entitlement del progetto arriva dopo (`firma_adhoc.sh`), quindi non servono modifiche al progetto né profili per compilare.
 - `tool/ci/release.sh` (facoltativo, eseguibile) sostituisce quel comando. Riceve `macos site` o `macos store` e, come variabili, `VERSION`, `BUILD`, `CHANNEL` ed `ENV_DART_DEFINE`. Deve lasciare una sola `.app` in `build/macos/Build/Products/Release/` (`site`) o `Release-store/` (`store`), con versione e build del tag, firmata ad hoc con i suoi entitlement.
-- `tool/ci/release_extra.sh` (facoltativo, eseguibile) aggiunge file da distribuire accanto al DMG. Riceve `macos <cartella>`, dove deve lasciare almeno un file, e come variabili `VERSION`, `BUILD`, `CHANNEL`, `PUBLIC`, `SIGNING_IDENTITY` (hash di Developer ID Application) e `INSTALLER_IDENTITY` (nome di Developer ID Installer), con il keychain già aperto. Firma lui i suoi file; ogni `.pkg` deve essere firmato con `INSTALLER_IDENTITY` e lo notarizza officina.
+- `tool/ci/release_extra.sh` (facoltativo, eseguibile) prepara pacchetti `.pkg` da distribuire accanto al DMG. Riceve `macos <cartella>` e, come variabili, `VERSION`, `BUILD`, `CHANNEL` e `PUBLIC`. Per ogni pacchetto lascia `<cartella>/<nome>.pkg/<identificatore del pacchetto>/`, una cartella con ciò che va installato a partire da `/`; gli eseguibili sono firmati ad hoc con i loro entitlement. Non riceve certificati: officina firma gli eseguibili, crea il pacchetto con versione `X.Y.Z.N`, lo firma e lo notarizza.
 - Un'app può avere una sola estensione (`.appex`), con la stessa versione dell'app, un profilo suo e il gruppo di portachiavi dell'app: `$(AppIdentifierPrefix)<identificatore dell'app>`. Nessuno dei due bundle può chiederne altri.
 - `Info.plist` di `site`: `SUFeedURL` uguale a `https://<dominio del bucket>/macos/appcast.xml` (nella beta il workflow lo sposta su `macos/beta-latest/`), `SUPublicEDKey` e `SURequireSignedFeed`.
 - `store`: App Sandbox, `LSApplicationCategoryType` e `ITSAppUsesNonExemptEncryption` a `false`.

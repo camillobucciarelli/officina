@@ -59,8 +59,8 @@ defaults:
     shell: bash
 
 jobs:
-  # Il codice dell'app gira solo nei due job `build-*`, che non ricevono le chiavi con cui si pubblica (App Store
-  # Connect, R2, Sparkle). `site` e `store` partono su una macchina nuova ed eseguono solo gli script di officina.
+  # Il codice dell'app gira solo nei due job `build-*`, che non ricevono certificati né chiavi. `site` e `store` partono su
+  # una macchina nuova, eseguono solo gli script di officina e ricontrollano ciò che arriva dalla build.
   build-site:
     runs-on: macos-26 # immagine fissa, come in pr.yml: `macos-latest` cambia da solo
     timeout-minutes: 90
@@ -110,14 +110,15 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: .officina
           persist-credentials: false
-      - name: Versione, numero di build e canale dal tag
-        run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
       # Nessuna cache: qui passano le chiavi dell'app, e l'SDK non deve venire da un altro workflow.
       - if: hashFiles('pubspec.yaml') != ''
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           flutter-version-file: .fvmrc
+      # Dopo flutter-action, che leggerebbe CHANNEL dall'ambiente come canale di Flutter.
+      - name: Versione, numero di build e canale dal tag
+        run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
       - name: Build
         env:
           ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
@@ -126,26 +127,13 @@ jobs:
       - name: Bundle accettabile per lo store
         if: env.VARIANTE == 'store'
         run: .officina/script/release/store_bundle_check.sh "$APP"
-      # File in più da distribuire accanto al DMG: li fa e li firma l'app, li notarizza `site`. È l'unico codice dell'app
-      # che vede i certificati Developer ID, e solo se l'hook c'è.
-      - name: Certificati Developer ID per gli extra
-        if: env.VARIANTE == 'site' && hashFiles('tool/ci/release_extra.sh') != ''
-        env:
-          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          INSTALLER_CERTIFICATE: Developer ID Installer
-        run: .officina/script/release/keychain_create.sh
+      # Il contenuto dei pacchetti da distribuire accanto al DMG. Qui non ci sono certificati: li firma `site`.
       - name: Extra dell'app
         if: env.VARIANTE == 'site' && hashFiles('tool/ci/release_extra.sh') != ''
         run: |
-          extra="$RUNNER_TEMP/build/extra"
-          mkdir -p "$extra"
-          tool/ci/release_extra.sh macos "$extra"
-          [ -n "$(ls "$extra")" ] || { echo "::error::tool/ci/release_extra.sh non ha lasciato file"; exit 1; }
-      - name: Elimina il keychain degli extra
-        if: always() && env.VARIANTE == 'site' && hashFiles('tool/ci/release_extra.sh') != ''
-        run: .officina/script/release/keychain_delete.sh
+          mkdir -p "$RUNNER_TEMP/build" "$RUNNER_TEMP/extra"
+          tool/ci/release_extra.sh macos "$RUNNER_TEMP/extra"
+          tar -czf "$RUNNER_TEMP/build/extra.tar.gz" -C "$RUNNER_TEMP" extra
       # In un tar: upload-artifact perde i collegamenti simbolici e i permessi dentro la .app.
       - name: Consegna l'app
         id: consegna
@@ -179,9 +167,6 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
-    env:
-      NOME: ${{ needs.build-site.outputs.nome }}
-      BASE_URL: ${{ needs.build-site.outputs.base-url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -195,15 +180,30 @@ jobs:
         with:
           name: macos-build-site
           path: ${{ runner.temp }}/build
+      # In GITHUB_ENV solo dopo i controlli di ricevi.sh: un a capo in un valore aggiungerebbe altre variabili.
       - name: App da firmare
+        env:
+          NOME: ${{ needs.build-site.outputs.nome }}
+          BASE_URL: ${{ needs.build-site.outputs.base-url }}
         run: |
-          tar -xzf "$RUNNER_TEMP/build/app.tar.gz" -C "$RUNNER_TEMP"
-          echo "APP=$RUNNER_TEMP/$NOME.app" >> "$GITHUB_ENV"
+          .officina/script/release/ricevi.sh --url "$BASE_URL"
+          app=$(.officina/script/release/ricevi.sh "$RUNNER_TEMP/build/app.tar.gz" "$RUNNER_TEMP/app" "$NOME.app")
+          {
+            echo "APP=$app"
+            echo "NOME=$NOME"
+            echo "BASE_URL=$BASE_URL"
+          } >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/release"
+          if [ -e "$RUNNER_TEMP/build/extra.tar.gz" ]; then
+            extra=$(.officina/script/release/ricevi.sh "$RUNNER_TEMP/build/extra.tar.gz" "$RUNNER_TEMP/extra" extra)
+            echo "EXTRA=$extra" >> "$GITHUB_ENV"
+          fi
       - name: Certificato Developer ID in un keychain del job
         env:
           MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          INSTALLER_CERTIFICATE: ${{ env.EXTRA && 'Developer ID Installer' || '' }}
         run: .officina/script/release/keychain_create.sh
       # Il profilo viaggia dentro l'app, quindi non è segreto una volta firmata; non va comunque stampato.
       - name: Firma con il profilo Developer ID
@@ -232,6 +232,13 @@ jobs:
           dmg="$RUNNER_TEMP/release/$NOME-$PUBLIC.dmg"
           .officina/script/release/make_dmg.sh "$APP" "$dmg"
           echo "DMG=$dmg" >> "$GITHUB_ENV"
+      - name: Extra firmati e notarizzati
+        if: env.EXTRA != ''
+        env:
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: .officina/script/release/macos_extra.sh "$EXTRA" "$RUNNER_TEMP/release"
       # Il certificato non serve più: il keychain va via ora, e anche se un passo precedente è fallito.
       - name: Elimina il keychain del job
         if: always()
@@ -254,13 +261,6 @@ jobs:
           .officina/script/release/appcast.sh "$DMG" "$url" "$RUNNER_TEMP/release/appcast.xml"
           printf '{"version":"%s","build":%s,"url":"%s"}\n' "$VERSION" "$BUILD" "$url${DMG##*/}" \
             > "$RUNNER_TEMP/release/version.json"
-      - name: Notarizza gli extra
-        env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
-          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-        run: .officina/script/release/macos_extra.sh "$RUNNER_TEMP/build/extra" "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-site
@@ -309,8 +309,6 @@ jobs:
     environment: app-store
     permissions:
       contents: read
-    env:
-      NOME: ${{ needs.build-store.outputs.nome }}
     steps:
       # Un segreto non passato o non creato arriva vuoto, senza errore. Qui entrano solo true o false, mai i valori.
       - name: Tag valido e segreti presenti
@@ -344,10 +342,16 @@ jobs:
         with:
           name: macos-build-store
           path: ${{ runner.temp }}/build
+      # In GITHUB_ENV solo dopo i controlli di ricevi.sh: un a capo in un valore aggiungerebbe altre variabili.
       - name: App da firmare
+        env:
+          NOME: ${{ needs.build-store.outputs.nome }}
         run: |
-          tar -xzf "$RUNNER_TEMP/build/app.tar.gz" -C "$RUNNER_TEMP"
-          echo "APP=$RUNNER_TEMP/$NOME.app" >> "$GITHUB_ENV"
+          app=$(.officina/script/release/ricevi.sh "$RUNNER_TEMP/build/app.tar.gz" "$RUNNER_TEMP/app" "$NOME.app")
+          {
+            echo "APP=$app"
+            echo "NOME=$NOME"
+          } >> "$GITHUB_ENV"
       - name: Certificati del Mac App Store in un keychain del job
         env:
           MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MAS_CERTIFICATE_P12_BASE64 }}

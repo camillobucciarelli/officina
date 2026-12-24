@@ -43,7 +43,7 @@ expect "DMG" "SIGNING_IDENTITY=AAAA"
 run TEAM1 "${store[@]}"
 expect "Store" "SIGNING_IDENTITY=BBBB
 INSTALLER_IDENTITY=3rd Party Mac Developer Installer: Someone (TEAM1)"
-for tool in productbuild productsign pkgbuild; do
+for tool in productbuild pkgbuild; do
   grep -q -- "-T /usr/bin/$tool" "$tmp/imports" || { echo "Store: $tool has no access to the key"; exit 1; }
 done
 # OTHER's installer is listed first: never taken for TEAM1, and TEAM1's identities never for OTHER.

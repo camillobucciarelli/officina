@@ -53,7 +53,9 @@ equal "app" "$(entitlements "$app")" "{\"com.apple.application-identifier\":\"TE
 equal "extension" "$(entitlements "$extension")" "{\"com.apple.application-identifier\":\"TEAM.app.custode.autofill\",$signed"
 cmp "$tmp/extension.profile" "$extension/Contents/embedded.provisionprofile"
 "$here/readable_check.sh" "$app"
-codesign -dv "$extension" 2>&1 | grep -q 'flags=.*runtime' || { echo "extension without hardened runtime"; exit 1; }
+# Read first: grep -q closes the pipe early, and with pipefail codesign's SIGPIPE would fail the test at random.
+info=$(codesign -dv "$extension" 2>&1)
+grep -q 'flags=.*runtime' <<< "$info" || { echo "extension without hardened runtime"; exit 1; }
 
 # profile_check.sh follows the extension: right as signed, wrong with the app's own profile in it.
 mkdir "$tmp/bin"
