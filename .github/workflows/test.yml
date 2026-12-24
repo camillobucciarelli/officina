@@ -19,6 +19,7 @@ jobs:
       - name: Test degli script di release
         run: |
           test=( # uno per riga: due PR che ne aggiungono uno vanno meno in conflitto
+            chrome_upload
             controlli
             desktop_build
             github_release

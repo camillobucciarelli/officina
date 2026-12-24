@@ -105,9 +105,9 @@ Un workflow chiamato non può avere più permessi di quelli concessi dal chiaman
 
 - `controlli`: si ferma prima di creare il tag se qualcosa manca (vedi sotto).
 - `versione`: crea il tag ([Versione](#versione-versioneyml)).
-- `macos`: solo se è in `platforms` ([macOS](#macos-macosyml)).
+- `macos` e `chrome`: ognuno solo se è in `platforms` ([macOS](#macos-macosyml), [Chrome](#chrome-chromeyml)).
 
-`platforms` accetta `macos`, `ios`, `android`, `windows`, `linux` e `chrome`. Oggi è collegata solo `macos`: con un'altra, o con un nome sconosciuto, la release si ferma prima del tag.
+`platforms` accetta `macos`, `ios`, `android`, `windows`, `linux` e `chrome`. Oggi sono collegate solo `macos` e `chrome`: con un'altra, o con un nome sconosciuto, la release si ferma prima del tag.
 
 ### File dell'app
 
@@ -153,9 +153,15 @@ jobs:
       MAS_CERTIFICATE_P12_BASE64: ${{ secrets.MAS_CERTIFICATE_P12_BASE64 }}
       MAS_CERTIFICATE_PASSWORD: ${{ secrets.MAS_CERTIFICATE_PASSWORD }}
       MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
+      # Valori nell'environment `chrome-web-store`.
+      CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
+      CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
+      CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
+      CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID }}
+      CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID }}
 ```
 
-Che cosa contiene ogni segreto e dove si crea: [Segreti di macOS](#segreti). GitHub rifiuta il workflow se il file non ne passa uno; se invece il segreto è passato ma non esiste, arriva vuoto e lo trovano i controlli.
+Che cosa contiene ogni segreto e dove si crea: [Segreti di macOS](#segreti) e [Segreti di Chrome](#segreti-1). GitHub rifiuta il workflow se il file non ne passa uno; se invece il segreto è passato ma non esiste, arriva vuoto e lo trovano i controlli.
 
 ### Controlli prima del tag
 
@@ -435,3 +441,54 @@ jobs:
 - Se il DMG con la versione è già su R2, rilanciare `site` non serve: la nuova build ha byte diversi e `pubblica` si ferma. Serve una nuova release, con un nuovo tag.
 - App Store Connect rifiuta un numero di build già caricato: se `store` fallisce per questo, il caricamento precedente era riuscito.
 - "Re-run all jobs" crea un nuovo tag (vedi [Versione](#versione-versioneyml)).
+
+## Chrome (`chrome.yml`)
+
+`.github/workflows/chrome.yml` pubblica l'estensione Chrome dal tag creato da `versione`, unico input. I job:
+
+- `build`: costruisce lo zip con l'hook dell'app, senza environment né segreti.
+- `store`: su una macchina nuova, senza eseguire codice dell'app, controlla che la versione dello zip sia quella del tag, lo carica sul Chrome Web Store (API v2) e lo manda in revisione. Dopo l'approvazione la versione esce da sola.
+
+Sullo store vanno solo le release. Con un tag beta gira solo `build`, `store` è saltato e il workflow riesce. Il motivo: nell'API v2 il pubblico non si sceglie a ogni invio ([`publishTarget` è stato tolto](https://developer.chrome.com/docs/webstore/api/migration)), vale l'unica visibilità salvata nell'elemento, quindi una beta arriverebbe a tutti. Per lo stesso motivo `store` si ferma prima di caricare se l'elemento non è pubblico.
+
+### Contratto dell'app
+
+- `tool/ci/release_chrome.sh` (obbligatorio, eseguibile) costruisce lo zip. Riceve, come variabili, `VERSION`, `BUILD` e `CHANNEL`; gira su `ubuntu-latest`, senza argomenti né segreti. È separato da `tool/ci/release.sh`, che se esiste sostituisce la build delle altre piattaforme.
+- Deve lasciare un solo zip in `build/chrome/`, con `manifest.json` alla radice e `version` uguale a `X.Y.Z.N`. Chrome accetta parti fino a 65535.
+- L'elemento si crea a mano nella dashboard e la prima versione si pubblica da lì: l'API non può farlo. Lo stesso vale dopo un cambio di visibilità.
+
+### Segreti
+
+Tutti nell'environment `chrome-web-store`, da creare prima della prima release; il chiamante li passa comunque per nome.
+
+| Segreto | Contenuto |
+| --- | --- |
+| `CHROME_WEB_STORE_CLIENT_ID`, `CHROME_WEB_STORE_CLIENT_SECRET` | client OAuth di Google Cloud |
+| `CHROME_WEB_STORE_REFRESH_TOKEN` | refresh token con lo scope `chromewebstore` |
+| `CHROME_WEB_STORE_PUBLISHER_ID` | ID dell'editore, dalla dashboard |
+| `CHROME_WEB_STORE_EXTENSION_ID` | ID dell'elemento |
+
+### Esempio di chiamata
+
+```yaml
+  chrome:
+    needs: versione
+    permissions:
+      contents: read
+    uses: camillobucciarelli/officina/.github/workflows/chrome.yml@<sha>
+    with:
+      tag: ${{ needs.versione.outputs.tag }}
+    secrets:
+      CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
+      CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
+      CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
+      CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID }}
+      CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID }}
+```
+
+### Riprendere una release fallita
+
+- "Re-run failed jobs" è sicuro e riusa lo stesso zip, conservato 30 giorni: se la versione è già in revisione o pubblicata il job finisce verde senza ricaricarla; se è approvata ma non pubblicata, la pubblica.
+- Se un'altra versione è in revisione, o approvata e non pubblicata, il job si ferma prima di caricare: si attende l'esito, o la si annulla dalla dashboard, e si rilancia.
+- Una versione respinta non si rimanda: serve una correzione e un nuovo tag.
+- Il job verde vuol dire "inviata", non "approvata": l'esito della revisione arriva per email e nella dashboard.

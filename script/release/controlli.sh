@@ -28,7 +28,8 @@ for p in ${piattaforme[@]+"${piattaforme[@]}"}; do
         MACOS_PROVISION_PROFILE_BASE64 APP_STORE_CONNECT_API_KEY_BASE64 APP_STORE_CONNECT_KEY_ID
         APP_STORE_CONNECT_ISSUER_ID SPARKLE_ED_PRIVATE_KEY R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_ACCOUNT_ID R2_BUCKET"
       ;;
-    ios | android | windows | linux | chrome) errore "Piattaforma «${p}» non ancora collegata a release.yml." ;;
+    chrome) ;; # solo segreti di environment
+    ios | android | windows | linux) errore "Piattaforma «${p}» non ancora collegata a release.yml." ;;
     *) errore "Piattaforma «${p}» sconosciuta: usa macos, ios, android, windows, linux o chrome." ;;
   esac
 done
