@@ -17,10 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Gli script che nelle release girano su Linux; tutti gli altri sono nel job `test-macos`.
       - name: Test degli script di release
-        run: for t in controlli versione tag pubblica github_release; do "script/release/${t}_test.sh"; done
-      - name: Test dello script gitleaks del Gate PR
-        if: ${{ !cancelled() }}
-        run: script/gate/gitleaks_test.sh
+        run: for t in controlli versione tag pubblica pubblica_sito github_release; do "script/release/${t}_test.sh"; done
       - name: actionlint
         if: ${{ !cancelled() }}
         env:
@@ -36,6 +33,9 @@ jobs:
           "$RUNNER_TEMP/actionlint" \
             -ignore '^unexpected key "queue" for "concurrency" section' \
             -ignore '^property "workflow_(repository|sha)" is not defined in object type'
+      - name: Test dello script gitleaks del Gate PR
+        if: ${{ !cancelled() }}
+        run: script/gate/gitleaks_test.sh
 
   # Tutti i test, compresi quelli già passati su Linux: così uno script nuovo non resta mai senza prova.
   test-macos:
