@@ -10,10 +10,10 @@ fails() { if "$@" > /dev/null 2>&1; then echo "passed but should fail: $*"; exit
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if [ -z "${SPARKLE_BIN:-}" ]; then
-  # The archive and checksum of Sparkle's Package.swift, 2.10.1: what SwiftPM resolves.
+  # The archive and checksum of Sparkle's Package.swift, 2.11.0: the same as appcast.sh.
   curl -fsSL --retry 3 -o "$work/sparkle.zip" \
-    https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-for-Swift-Package-Manager.zip
-  echo "4c2e48a3e50ebcc2c88a58a4c7264a1a99c3c31857ce754357afb9cdb323022a  $work/sparkle.zip" | shasum -a 256 -c - > /dev/null
+    https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip
+  echo "f5328479d1cc4474e22ee872b4bba05f1db736490aedf9edfa50cf07f98a6c15  $work/sparkle.zip" | shasum -a 256 -c - > /dev/null
   ditto -x -k "$work/sparkle.zip" "$work/sparkle"
   export SPARKLE_BIN="$work/sparkle/bin"
 fi
@@ -55,7 +55,8 @@ dmg="$work/Postino-1.2.3.dmg"
 hdiutil create -quiet -fs HFS+ -volname Postino -srcfolder "$work/dmg" "$dmg"
 prefix=https://example.test/macos/1.2.3/
 
-SPARKLE_ED_PRIVATE_KEY=$private script/release/appcast.sh "$dmg" "$prefix" "$work/appcast.xml" > /dev/null
+# As in macos.yml, with the tools the script downloads by itself.
+env -u SPARKLE_BIN SPARKLE_ED_PRIVATE_KEY="$private" script/release/appcast.sh "$dmg" "$prefix" "$work/appcast.xml" > /dev/null
 grep -q "url=\"${prefix}Postino-1.2.3.dmg\"" "$work/appcast.xml" || { echo "enclosure is not the versioned DMG"; exit 1; }
 grep -q '<sparkle:version>1002003</sparkle:version>' "$work/appcast.xml" || { echo "sparkle:version is not the build number"; exit 1; }
 grep -q '<sparkle:shortVersionString>1.2.3</sparkle:shortVersionString>' "$work/appcast.xml" ||

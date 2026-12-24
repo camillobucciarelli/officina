@@ -238,21 +238,22 @@ I job di release stanno nello stesso workflow: un tag creato con il token del wo
 
 `.github/workflows/macos.yml` pubblica l'app macOS dal tag creato da `versione`, unico input. I job:
 
-- `site`: compila, firma con Developer ID, notarizza e prepara DMG, appcast di Sparkle e `version.json`. Non pubblica nulla.
-- `pubblica`: carica quei file su R2 e il DMG nella GitHub Release del tag (prerelease per la beta).
-- `store`: compila, firma e carica il pkg su App Store Connect. È indipendente dagli altri due.
+- `build-site` e `build-store`: compilano le due varianti. Sono gli unici job che eseguono codice dell'app, e non ricevono le chiavi con cui si pubblica (App Store Connect, R2, Sparkle).
+- `site`: firma con Developer ID, notarizza e prepara DMG, appcast di Sparkle e `version.json`. Non pubblica nulla.
+- `pubblica`: carica quei file su R2 e il DMG, con gli eventuali extra, nella GitHub Release del tag (prerelease per la beta).
+- `store`: firma e carica il pkg su App Store Connect. Non dipende da `site`.
 
-`site` e `store` girano sul runner hosted `macos-26` (arm64), una macchina nuova per ogni job, con un keychain temporaneo eliminato alla fine del job. Il repo chiamante non deve registrare runner.
+Tutti tranne `pubblica` girano sul runner hosted `macos-26` (arm64), una macchina nuova per ogni job, con un keychain temporaneo dove serve una firma. Il repo chiamante non deve registrare runner.
 
 Chiavi R2 e regole sono quelle di [Pubblicazione](#pubblicazione-pubblicash), con il DMG come file. In più c'è l'appcast di Sparkle: `macos/appcast.xml` accanto agli alias `latest`, `macos/beta-latest/appcast.xml` accanto a `beta-latest`.
 
 ### Contratto dell'app
 
 - `site` è la build predefinita, con Sparkle; `store` è il flavor `store` (schema Xcode `store`), senza Sparkle né chiavi `SU*`.
-- App Flutter: `.fvmrc` alla radice. Il comando è `flutter build macos --release --build-number=N`, con `--flavor store` per lo store, `ENV_DART_DEFINE` passato come `--dart-define-from-file` e le costanti `APP_VERSION`, `APP_BUILD` e `APP_CHANNEL` (`beta` o `release`).
-- `tool/ci/release.sh` (facoltativo, eseguibile) sostituisce quel comando. Riceve `macos site` o `macos store` e, come variabili, `VERSION`, `BUILD`, `CHANNEL` ed `ENV_DART_DEFINE`. Deve lasciare:
-  - una sola `.app` in `build/macos/Build/Products/Release/` (`site`) o `Release-store/` (`store`), con versione e build del tag, firmata ad hoc con i suoi entitlement;
-  - per `site`, gli strumenti di Sparkle in `build/macos/SourcePackages/artifacts/sparkle/Sparkle/bin`, dove li mette SwiftPM.
+- App Flutter: `.fvmrc` alla radice. Il comando è `flutter build macos --release --build-number=N`, con `--flavor store` per lo store, `ENV_DART_DEFINE` passato come `--dart-define-from-file` e le costanti `APP_VERSION`, `APP_BUILD` e `APP_CHANNEL` (`beta` o `release`). Xcode non firma: la firma ad hoc con gli entitlement del progetto arriva dopo (`firma_adhoc.sh`), quindi non servono modifiche al progetto né profili per compilare.
+- `tool/ci/release.sh` (facoltativo, eseguibile) sostituisce quel comando. Riceve `macos site` o `macos store` e, come variabili, `VERSION`, `BUILD`, `CHANNEL` ed `ENV_DART_DEFINE`. Deve lasciare una sola `.app` in `build/macos/Build/Products/Release/` (`site`) o `Release-store/` (`store`), con versione e build del tag, firmata ad hoc con i suoi entitlement.
+- `tool/ci/release_extra.sh` (facoltativo, eseguibile) aggiunge file da distribuire accanto al DMG. Riceve `macos <cartella>`, dove deve lasciare almeno un file, e come variabili `VERSION`, `BUILD`, `CHANNEL`, `PUBLIC`, `SIGNING_IDENTITY` (hash di Developer ID Application) e `INSTALLER_IDENTITY` (nome di Developer ID Installer), con il keychain già aperto. Firma lui i suoi file; ogni `.pkg` deve essere firmato con `INSTALLER_IDENTITY` e lo notarizza officina.
+- Un'app può avere una sola estensione (`.appex`), con la stessa versione dell'app, un profilo suo e il gruppo di portachiavi dell'app: `$(AppIdentifierPrefix)<identificatore dell'app>`. Nessuno dei due bundle può chiederne altri.
 - `Info.plist` di `site`: `SUFeedURL` uguale a `https://<dominio del bucket>/macos/appcast.xml` (nella beta il workflow lo sposta su `macos/beta-latest/`), `SUPublicEDKey` e `SURequireSignedFeed`.
 - `store`: App Sandbox, `LSApplicationCategoryType` e `ITSAppUsesNonExemptEncryption` a `false`.
 - Un bucket R2 per app.
@@ -263,13 +264,15 @@ Chiavi R2 e regole sono quelle di [Pubblicazione](#pubblicazione-pubblicash), co
 | --- | --- |
 | `ENV_DART_DEFINE` (facoltativo): JSON o `.env` | repo |
 | `APPLE_TEAM_ID` | repo |
-| `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`: Developer ID Application | repo |
+| `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`: Developer ID Application, più Developer ID Installer nello stesso p12 se l'app ha `release_extra.sh` | repo |
 | `MACOS_PROVISION_PROFILE_BASE64`: profilo Developer ID | repo |
+| `MACOS_EXTENSION_PROVISION_PROFILE_BASE64`: profilo Developer ID dell'estensione, solo per le app che ne hanno una | repo |
 | `APP_STORE_CONNECT_API_KEY_BASE64`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`: anche per la notarizzazione | repo |
 | `SPARKLE_ED_PRIVATE_KEY` | repo |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`, `R2_BUCKET` | repo |
 | `MAS_CERTIFICATE_P12_BASE64`, `MAS_CERTIFICATE_PASSWORD`: Apple Distribution e Mac Installer nello stesso p12 | environment `app-store` |
 | `MAS_PROVISION_PROFILE_BASE64`: profilo Mac App Store | environment `app-store` |
+| `MAS_EXTENSION_PROVISION_PROFILE_BASE64`: profilo Mac App Store dell'estensione, solo per le app che ne hanno una | environment `app-store` |
 
 Il chiamante passa per nome anche i segreti dell'environment. L'environment va creato prima della prima release: se manca, GitHub lo crea vuoto e senza protezioni.
 
@@ -326,6 +329,6 @@ jobs:
 ### Riprendere una release fallita
 
 - "Re-run failed jobs" rilancia solo i job falliti, con lo stesso tag. Se è fallito `pubblica` riusa gli stessi file, senza ricompilare né rifirmare.
-- Se il DMG con la versione è già su R2, rilanciare `site` non serve: la nuova build ha byte diversi e `pubblica` si ferma. Serve una nuova release, con un nuovo tag.
+- Se il DMG con la versione è già su R2, rilanciare `site` non serve: la nuova firma dà byte diversi e `pubblica` si ferma. Serve una nuova release, con un nuovo tag.
 - App Store Connect rifiuta un numero di build già caricato: se `store` fallisce per questo, il caricamento precedente era riuscito.
 - "Re-run all jobs" crea un nuovo tag (vedi [Versione](#versione-versioneyml)).

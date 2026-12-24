@@ -43,7 +43,9 @@ expect "DMG" "SIGNING_IDENTITY=AAAA"
 run TEAM1 "${store[@]}"
 expect "Store" "SIGNING_IDENTITY=BBBB
 INSTALLER_IDENTITY=3rd Party Mac Developer Installer: Someone (TEAM1)"
-grep -q -- '-T /usr/bin/productbuild' "$tmp/imports" || { echo "Store: productbuild has no access to the key"; exit 1; }
+for tool in productbuild productsign pkgbuild; do
+  grep -q -- "-T /usr/bin/$tool" "$tmp/imports" || { echo "Store: $tool has no access to the key"; exit 1; }
+done
 # OTHER's installer is listed first: never taken for TEAM1, and TEAM1's identities never for OTHER.
 if run OTHER "${store[@]}"; then echo "OTHER has no signing identity: should fail"; exit 1; fi
 if run TEAM1 SIGNING_CERTIFICATE='Apple Distribution' INSTALLER_CERTIFICATE='Mac Installer Distribution'; then

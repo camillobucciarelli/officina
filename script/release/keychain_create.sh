@@ -4,7 +4,8 @@
 # keychain_delete.sh undoes all of it. The login keychain is never modified.
 # The Mac App Store variant (postino#325, postino ADR 0021) passes its own p12 and the certificate names (alternatives split by |):
 # SIGNING_CERTIFICATE for SIGNING_IDENTITY, and INSTALLER_CERTIFICATE, which also exports INSTALLER_IDENTITY: the
-# certificate's full name, since productbuild --sign takes a name, not a hash.
+# certificate's full name, since productbuild --sign takes a name, not a hash. An app's release_extra.sh gets the Developer
+# ID Installer the same way.
 set -euo pipefail
 : "${MACOS_CERTIFICATE_P12_BASE64:?}" "${MACOS_CERTIFICATE_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
 : "${RUNNER_TEMP:?}" "${GITHUB_ENV:?}"
@@ -27,9 +28,9 @@ security set-keychain-settings -lut 21600 "$keychain"
 security unlock-keychain -p "$password" "$keychain"
 # ponytail: `security` takes passwords only as arguments (visible to `ps` on the runner for the call's
 # duration); the keychain password is single-use and the p12 file is gone when this script ends.
-# shellcheck disable=SC2086 # productbuild signs the Store's .pkg with the installer key: no prompt on the runner
+# shellcheck disable=SC2086 # these sign a .pkg with the installer key: no prompt on the runner
 security import "$p12" -k "$keychain" -f pkcs12 -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign \
-  ${INSTALLER_CERTIFICATE:+-T /usr/bin/productbuild} > /dev/null
+  ${INSTALLER_CERTIFICATE:+-T /usr/bin/productbuild -T /usr/bin/productsign -T /usr/bin/pkgbuild} > /dev/null
 # Apple's public Developer ID G2 intermediate (www.apple.com/certificateauthority): macOS ships only G1, and
 # without G2 the identity is not valid. Fetched from Apple, chain checked against the system Apple Root CA.
 # A p12 exported with its chain already brings it, and a second import fails as a duplicate.
