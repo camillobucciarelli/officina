@@ -96,14 +96,10 @@ manifest 1.2.0.7
 
 prova "release" release 0 "Versione 1.2.0.7 inviata: PENDING_REVIEW" "$tutto" \
   "$token" "$vecchia" "$caricato" "$in_revisione" "$nuova"
-prova "beta su un elemento privato, pubblicata subito" beta 0 "inviata: PUBLISHED_TO_TESTERS" "$tutto" \
-  "$token" "$(stato PUBLISHED_TO_TESTERS 1.1.0.5)" "$caricato" 'invia 200 {"state":"PUBLISHED_TO_TESTERS"}' \
-  "$(stato PUBLISHED_TO_TESTERS 1.2.0.7)"
-prova "beta su un elemento pubblico: fermo prima di caricare" beta 1 "richiede PUBLISHED_TO_TESTERS" "token stato" \
-  "$token" "$vecchia"
-prova "release su un elemento privato: fermo prima di caricare" release 1 "richiede PUBLISHED:" "token stato" \
+prova "beta rifiutata" beta 1 "solo le release" ""
+prova "release su un elemento privato: fermo prima di caricare" release 1 "non PUBLISHED:" "token stato" \
   "$token" "$(stato PUBLISHED_TO_TESTERS 1.1.0.5)"
-prova "elemento mai pubblicato" beta 1 "mai pubblicato" "token stato" "$token" 'stato 200 {}'
+prova "elemento mai pubblicato" release 1 "mai pubblicato" "token stato" "$token" 'stato 200 {}'
 prova "elemento rimosso" release 1 "violazione" "token stato" "$token" 'stato 200 {"takenDown":true}'
 
 prova "ripresa: già in revisione" release 0 "già in revisione" "token stato" "$token" "$nuova"
@@ -139,8 +135,6 @@ prova "errore con HTTP 200" release 1 "Non valido" "token stato carica invia" \
   "$token" "$vecchia" "$caricato" 'invia 200 {"error":{"message":"Non valido"}}'
 prova "invio con esito inatteso" release 1 "esito inatteso: REJECTED" "token stato carica invia" \
   "$token" "$vecchia" "$caricato" 'invia 200 {"state":"REJECTED"}'
-prova "beta finita al pubblico" beta 1 "esito inatteso: PUBLISHED." "token stato carica invia" \
-  "$token" "$(stato PUBLISHED_TO_TESTERS 1.1.0.5)" "$caricato" 'invia 200 {"state":"PUBLISHED"}'
 prova "partita un'altra versione" release 1 "non riporta la versione" "token stato carica invia stato stato stato stato stato stato" \
   "$token" "$vecchia" "$caricato" "$in_revisione" "$vecchia" "$vecchia" "$vecchia" "$vecchia" "$vecchia" "$vecchia"
 prova "avviso dello store" release 0 "::warning::Chrome Web Store: PERMESSI: Troppi" "$tutto" \

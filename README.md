@@ -253,21 +253,13 @@ jobs:
 - `build`: costruisce lo zip con l'hook dell'app, senza environment né segreti.
 - `store`: su una macchina nuova, senza eseguire codice dell'app, controlla che la versione dello zip sia quella del tag, lo carica sul Chrome Web Store (API v2) e lo manda in revisione. Dopo l'approvazione la versione esce da sola.
 
-L'API v2 non permette di scegliere il pubblico: `publishTarget=trustedTesters` esiste solo nella v1, [che chiude il 30 giugno 2027](https://developer.chrome.com/docs/webstore/api/migration), e vale sempre la visibilità salvata nella dashboard. Ogni app ha quindi due elementi sullo store:
-
-| Canale | Elemento | Visibilità |
-| --- | --- | --- |
-| `beta` | `CHROME_WEB_STORE_BETA_EXTENSION_ID` | privata: solo i tester |
-| `release` | `CHROME_WEB_STORE_EXTENSION_ID` | pubblica |
-
-Prima di caricare, `store` controlla che la visibilità pubblicata sia quella del canale e, se non lo è, si ferma. Una release non aggiorna l'elemento beta.
+Sullo store vanno solo le release. Con un tag beta gira solo `build`, `store` è saltato e il workflow riesce. Il motivo: nell'API v2 il pubblico non si sceglie a ogni invio ([`publishTarget` è stato tolto](https://developer.chrome.com/docs/webstore/api/migration)), vale l'unica visibilità salvata nell'elemento, quindi una beta arriverebbe a tutti. Per lo stesso motivo `store` si ferma prima di caricare se l'elemento non è pubblico.
 
 ### Contratto dell'app
 
 - `tool/ci/release.sh` (eseguibile) riceve `chrome` e, come variabili, `VERSION`, `BUILD` e `CHANNEL`. Gira su `ubuntu-latest`, senza segreti.
 - Deve lasciare un solo zip in `build/chrome/`, con `manifest.json` alla radice e `version` uguale a `X.Y.Z.N`. Chrome accetta parti fino a 65535.
-- I due elementi hanno ID diversi: se l'estensione parla con un programma nativo, `allowed_origins` deve contenerli entrambi.
-- I due elementi si creano a mano nella dashboard, con lo stesso editore, e la prima versione si pubblica da lì: l'API non può farlo. Lo stesso vale dopo ogni cambio di visibilità.
+- L'elemento si crea a mano nella dashboard e la prima versione si pubblica da lì: l'API non può farlo. Lo stesso vale dopo un cambio di visibilità.
 
 ### Segreti
 
@@ -278,8 +270,7 @@ Tutti nell'environment `chrome-web-store`, da creare prima della prima release; 
 | `CHROME_WEB_STORE_CLIENT_ID`, `CHROME_WEB_STORE_CLIENT_SECRET` | client OAuth di Google Cloud |
 | `CHROME_WEB_STORE_REFRESH_TOKEN` | refresh token con lo scope `chromewebstore` |
 | `CHROME_WEB_STORE_PUBLISHER_ID` | ID dell'editore, dalla dashboard |
-| `CHROME_WEB_STORE_EXTENSION_ID` | ID dell'elemento pubblico |
-| `CHROME_WEB_STORE_BETA_EXTENSION_ID` | ID dell'elemento privato |
+| `CHROME_WEB_STORE_EXTENSION_ID` | ID dell'elemento |
 
 ### Esempio di chiamata
 
@@ -297,7 +288,6 @@ Tutti nell'environment `chrome-web-store`, da creare prima della prima release; 
       CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
       CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID }}
       CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID }}
-      CHROME_WEB_STORE_BETA_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_BETA_EXTENSION_ID }}
 ```
 
 ### Riprendere una release fallita

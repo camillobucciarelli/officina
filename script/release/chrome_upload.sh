@@ -1,10 +1,10 @@
 #!/bin/bash
 # Carica lo zip di un'estensione sul Chrome Web Store (API v2) e la manda in revisione. Si può rilanciare con lo stesso
 # tag: una versione già in revisione o pubblicata non si ricarica.
-# L'API v2 non sceglie il pubblico: vale la visibilità salvata nell'elemento. La beta ha quindi un elemento proprio,
-# privato, e lo script si ferma prima di caricare se la visibilità non è quella del canale.
-# Uso: VERSION=X.Y.Z BUILD=N CHANNEL=<beta|release> CHROME_WEB_STORE_{CLIENT_ID,CLIENT_SECRET,REFRESH_TOKEN,PUBLISHER_ID}=...
-#      CHROME_WEB_STORE_EXTENSION_ID=<elemento del canale> chrome_upload.sh <zip>
+# Solo per il canale release: l'API v2 non sceglie il pubblico, vale la visibilità salvata nell'elemento, e una beta
+# arriverebbe a tutti. Per lo stesso motivo si ferma prima di caricare se l'elemento non è pubblico.
+# Uso: VERSION=X.Y.Z BUILD=N CHANNEL=release \
+#      CHROME_WEB_STORE_{CLIENT_ID,CLIENT_SECRET,REFRESH_TOKEN,PUBLISHER_ID,EXTENSION_ID}=... chrome_upload.sh <zip>
 # CWS_ENDPOINT, CWS_TOKEN_URL e CWS_ATTESA (secondi fra due letture dello stato) servono ai test; i primi due valgono
 # solo verso 127.0.0.1, perché ricevono le credenziali.
 set -euo pipefail
@@ -18,11 +18,7 @@ errore() {
 zip=$1
 : "${VERSION:?}" "${BUILD:?}" "${CHANNEL:?}" "${CHROME_WEB_STORE_CLIENT_ID:?}" "${CHROME_WEB_STORE_CLIENT_SECRET:?}"
 : "${CHROME_WEB_STORE_REFRESH_TOKEN:?}" "${CHROME_WEB_STORE_PUBLISHER_ID:?}" "${CHROME_WEB_STORE_EXTENSION_ID:?}"
-case "$CHANNEL" in
-  beta) visibile=PUBLISHED_TO_TESTERS ;;
-  release) visibile=PUBLISHED ;;
-  *) errore "canale «${CHANNEL}» sconosciuto." ;;
-esac
+[ "$CHANNEL" = release ] || errore "canale «${CHANNEL}»: sullo store vanno solo le release."
 # Finiscono negli URL.
 [[ $CHROME_WEB_STORE_PUBLISHER_ID =~ ^[A-Za-z0-9_-]+$ ]] || errore "CHROME_WEB_STORE_PUBLISHER_ID non è un ID."
 [[ $CHROME_WEB_STORE_EXTENSION_ID =~ ^[a-p]{32}$ ]] || errore "l'ID dell'estensione non ha 32 lettere da a a p."
@@ -88,8 +84,8 @@ leggi_stato
 [ "$(campo .takenDown)" != true ] || errore "l'elemento è stato rimosso per una violazione: vedi la dashboard."
 [ "$(campo .warned)" != true ] || echo "::warning::Chrome Web Store: l'elemento ha un avviso di violazione, vedi la dashboard."
 [ -n "$stato_pubblicato" ] || errore "elemento mai pubblicato: la prima versione si pubblica a mano dalla dashboard."
-[ "$stato_pubblicato" = "$visibile" ] ||
-  errore "l'elemento è $stato_pubblicato, il canale $CHANNEL richiede $visibile: controlla l'ID e la visibilità."
+[ "$stato_pubblicato" = PUBLISHED ] ||
+  errore "l'elemento è $stato_pubblicato, non PUBLISHED: controlla l'ID e la visibilità."
 
 if [ "$pubblicato" = "$versione" ]; then
   echo "La versione $versione è già pubblicata."
@@ -136,7 +132,7 @@ autorizzato "invio della versione $versione (il caricamento è riuscito)" -X POS
   --data '{"publishType":"DEFAULT_PUBLISH"}' "$api/$elemento:publish"
 jq -r '.warningInfo.warnings[]? | "::warning::Chrome Web Store: \(.reason): \(.description)"' "$tmp/risposta"
 stato=$(campo .state)
-[ "$stato" = PENDING_REVIEW ] || [ "$stato" = "$visibile" ] || errore "invio con esito inatteso: ${stato:-stato assente}."
+[ "$stato" = PENDING_REVIEW ] || [ "$stato" = PUBLISHED ] || errore "invio con esito inatteso: ${stato:-stato assente}."
 
 # La risposta non dice quale versione è partita: lo dice lo stato dell'elemento, che può arrivare con un po' di ritardo.
 for _ in $(seq 6); do

@@ -1,5 +1,5 @@
 # Release dell'estensione Chrome a partire dal tag creato da versione.yml: zip costruito dall'app, caricato sul Chrome
-# Web Store e mandato in revisione. Contratto e esempio di chiamata: README.md.
+# Web Store e mandato in revisione. Una beta si compila soltanto. Contratto e esempio di chiamata: README.md.
 name: Chrome
 
 on:
@@ -20,8 +20,6 @@ on:
       CHROME_WEB_STORE_PUBLISHER_ID:
         required: true
       CHROME_WEB_STORE_EXTENSION_ID:
-        required: true
-      CHROME_WEB_STORE_BETA_EXTENSION_ID:
         required: true
 
 permissions: {}
@@ -72,8 +70,10 @@ jobs:
           retention-days: 30 # quanto GitHub permette di rilanciare `store`
 
   # Macchina nuova, solo script di officina: dell'app arriva lo zip, che qui si legge e non si esegue.
+  # Saltato per una beta: l'elemento sullo store ha una sola visibilità, quindi la riceverebbero tutti.
   store:
     needs: build
+    if: ${{ !contains(inputs.tag, '-beta') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: chrome-web-store
@@ -92,13 +92,12 @@ jobs:
           CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN != '' }}
           CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID != '' }}
           CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID != '' }}
-          CHROME_WEB_STORE_BETA_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_BETA_EXTENSION_ID != '' }}
         run: |
           # Il controllo completo è in tag.sh, che però arriva solo dopo i checkout.
-          [[ $TAG =~ ^v[0-9.]+(-beta)?\+[0-9]+$ ]] || { echo "::error::Tag non valido"; exit 1; }
+          [[ $TAG =~ ^v[0-9.]+\+[0-9]+$ ]] || { echo "::error::Tag non valido"; exit 1; }
           mancano=0
           for nome in CHROME_WEB_STORE_CLIENT_ID CHROME_WEB_STORE_CLIENT_SECRET CHROME_WEB_STORE_REFRESH_TOKEN \
-            CHROME_WEB_STORE_PUBLISHER_ID CHROME_WEB_STORE_EXTENSION_ID CHROME_WEB_STORE_BETA_EXTENSION_ID; do
+            CHROME_WEB_STORE_PUBLISHER_ID CHROME_WEB_STORE_EXTENSION_ID; do
             [ "${!nome}" = true ] || { echo "::error::Segreto $nome non impostato"; mancano=1; }
           done
           exit "$mancano"
@@ -115,7 +114,6 @@ jobs:
         with:
           name: chrome-store
           path: release
-      # I due ID restano distinti fino a qui: un ripiego dall'uno all'altro manderebbe una beta a tutti.
       - name: Carica sul Chrome Web Store
         env:
           CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
@@ -123,7 +121,4 @@ jobs:
           CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
           CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID }}
           CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID }}
-          CHROME_WEB_STORE_BETA_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_BETA_EXTENSION_ID }}
-        run: |
-          [ "$CHANNEL" != beta ] || export CHROME_WEB_STORE_EXTENSION_ID="$CHROME_WEB_STORE_BETA_EXTENSION_ID"
-          .officina/script/release/chrome_upload.sh release/estensione.zip
+        run: .officina/script/release/chrome_upload.sh release/estensione.zip
