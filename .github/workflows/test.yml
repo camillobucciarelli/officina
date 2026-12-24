@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Gli script che nelle release girano su Linux; tutti gli altri sono nel job `test-macos`.
       - name: Test degli script di release
-        run: for t in controlli versione tag pubblica github_release chrome_upload; do "script/release/${t}_test.sh"; done
+        run: for t in controlli versione tag pubblica pubblica_sito github_release chrome_upload; do "script/release/${t}_test.sh"; done
       - name: actionlint
         if: ${{ !cancelled() }}
         env:
