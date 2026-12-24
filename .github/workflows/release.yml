@@ -1,0 +1,130 @@
+# La release di un'app, uguale per tutte: controlli, tag e un job per ogni piattaforma attiva. Il file che ogni app ha nel
+# suo repo è nel README.md.
+name: Release
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: 'Canale: beta o release.'
+        type: string
+        required: true
+      platforms:
+        description: "Le piattaforme dell'app, separate da spazi o a capo."
+        type: string
+        required: true
+    # Tutti obbligatori: GitHub controlla solo che il chiamante li passi, non che abbiano un valore. Così un'app con
+    # l'elenco incompleto si ferma subito, anche per i segreti di environment che `controlli` non può leggere.
+    secrets:
+      ENV_DART_DEFINE:
+        required: true
+      APPLE_TEAM_ID:
+        required: true
+      MACOS_CERTIFICATE_P12_BASE64:
+        required: true
+      MACOS_CERTIFICATE_PASSWORD:
+        required: true
+      MACOS_PROVISION_PROFILE_BASE64:
+        required: true
+      APP_STORE_CONNECT_API_KEY_BASE64:
+        required: true
+      APP_STORE_CONNECT_KEY_ID:
+        required: true
+      APP_STORE_CONNECT_ISSUER_ID:
+        required: true
+      SPARKLE_ED_PRIVATE_KEY:
+        required: true
+      R2_ACCESS_KEY_ID:
+        required: true
+      R2_SECRET_ACCESS_KEY:
+        required: true
+      R2_ACCOUNT_ID:
+        required: true
+      R2_BUCKET:
+        required: true
+      # Valori nell'environment `app-store` dell'app.
+      MAS_CERTIFICATE_P12_BASE64:
+        required: true
+      MAS_CERTIFICATE_PASSWORD:
+        required: true
+      MAS_PROVISION_PROFILE_BASE64:
+        required: true
+
+permissions: {}
+
+jobs:
+  # Tutto ciò che si può sapere prima del tag. Dell'app legge un solo file JSON: non ne esegue il codice.
+  controlli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      piattaforme: ${{ steps.controlli.outputs.piattaforme }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Gli script di officina, allo stesso commit di questo workflow. Dopo l'app, il cui checkout pulisce la cartella.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .officina
+          persist-credentials: false
+      - name: Ramo, piattaforme e segreti
+        id: controlli
+        # Degli altri segreti entra solo true o false; di ENV_DART_DEFINE serve il contenuto.
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 != '' }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD != '' }}
+          MACOS_PROVISION_PROFILE_BASE64: ${{ secrets.MACOS_PROVISION_PROFILE_BASE64 != '' }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 != '' }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID != '' }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID != '' }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY != '' }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID != '' }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY != '' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID != '' }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET != '' }}
+        run: .officina/script/release/controlli.sh >> "$GITHUB_OUTPUT"
+
+  versione:
+    needs: controlli
+    permissions:
+      contents: write # push del tag
+    uses: ./.github/workflows/versione.yml
+    with:
+      channel: ${{ inputs.channel }}
+
+  # Un job per piattaforma, saltato se l'app non la elenca. `if` senza funzioni di stato: se `versione` non riesce,
+  # GitHub salta anche questi.
+  macos:
+    needs: [controlli, versione]
+    if: contains(fromJSON(needs.controlli.outputs.piattaforme), 'macos')
+    permissions:
+      contents: write # GitHub Release
+    uses: ./.github/workflows/macos.yml
+    with:
+      tag: ${{ needs.versione.outputs.tag }}
+    secrets:
+      ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      MACOS_PROVISION_PROFILE_BASE64: ${{ secrets.MACOS_PROVISION_PROFILE_BASE64 }}
+      APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      MAS_CERTIFICATE_P12_BASE64: ${{ secrets.MAS_CERTIFICATE_P12_BASE64 }}
+      MAS_CERTIFICATE_PASSWORD: ${{ secrets.MAS_CERTIFICATE_PASSWORD }}
+      MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
