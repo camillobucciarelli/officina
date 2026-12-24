@@ -410,7 +410,7 @@ Sullo store vanno solo le release. Con un tag beta gira solo `build`, `store` è
 
 ### Contratto dell'app
 
-- `tool/ci/release.sh` (eseguibile) riceve `chrome` e, come variabili, `VERSION`, `BUILD` e `CHANNEL`. Gira su `ubuntu-latest`, senza segreti.
+- `tool/ci/release_chrome.sh` (obbligatorio, eseguibile) costruisce lo zip. Riceve, come variabili, `VERSION`, `BUILD` e `CHANNEL`; gira su `ubuntu-latest`, senza argomenti né segreti. È separato da `tool/ci/release.sh`, che se esiste sostituisce la build delle altre piattaforme.
 - Deve lasciare un solo zip in `build/chrome/`, con `manifest.json` alla radice e `version` uguale a `X.Y.Z.N`. Chrome accetta parti fino a 65535.
 - L'elemento si crea a mano nella dashboard e la prima versione si pubblica da lì: l'API non può farlo. Lo stesso vale dopo un cambio di visibilità.
 

@@ -55,7 +55,7 @@ jobs:
         run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
       - name: Build
         run: |
-          tool/ci/release.sh chrome
+          tool/ci/release_chrome.sh
           shopt -s nullglob
           zip=(build/chrome/*.zip)
           [ "${#zip[@]}" -eq 1 ] || { echo "::error::Serve un solo zip in build/chrome, trovati ${#zip[@]}"; exit 1; }
