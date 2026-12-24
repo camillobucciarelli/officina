@@ -1,5 +1,5 @@
 # Release dell'estensione Chrome a partire dal tag creato da versione.yml: zip costruito dall'app, caricato sul Chrome
-# Web Store e mandato in revisione. Una beta si compila soltanto. Contratto e esempio di chiamata: README.md.
+# Web Store e mandato in revisione. Una beta si compila soltanto. Contratto: README.md.
 name: Chrome
 
 on:

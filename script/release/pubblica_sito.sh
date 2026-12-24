@@ -5,7 +5,7 @@
 # Segnaposto, sostituiti qui perché solo R2 sa che cosa è pubblicato:
 # - __VERSION__ (X.Y.Z.N o X.Y.Z-beta.N, come nelle chiavi), __SHORT_VERSION__ (X.Y.Z) e __BUILD__ (N): la versione più
 #   nuova fra i version.json del canale: beta-latest per i file in una cartella `beta`, latest per tutti gli altri;
-# - __TESTFLIGHT_URL__, __PLAY_TEST_URL__ e __CHROME_TEST_URL__: le variabili omonime, i link di invito della beta.
+# - __TESTFLIGHT_URL__ e __PLAY_TEST_URL__: le variabili omonime, i link di invito della beta.
 #
 # I file con una versione escono tutti insieme o per niente, canale per canale: solo se il canale ha una versione e ogni
 # file <piattaforma>/__VERSION__/... che nominano è su R2. Altrimenti quelli online restano come sono.
@@ -125,7 +125,7 @@ for alias in latest beta-latest; do
   echo "$alias: $PUBBLICA in ${file[*]}"
 done
 
-for nome in TESTFLIGHT_URL PLAY_TEST_URL CHROME_TEST_URL; do
+for nome in TESTFLIGHT_URL PLAY_TEST_URL; do
   grep -rl "__${nome}__" . > "$tmp/inviti" || continue
   # Solo caratteri innocui nell'HTML e in sed.
   [[ ${!nome:-} =~ ^https://[A-Za-z0-9./_?=-]+$ ]] || errore "La variabile $nome manca o non è un URL https, ma il sito la usa."

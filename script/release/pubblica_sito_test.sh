@@ -13,7 +13,7 @@ for _ in $(seq 100); do [ -f "$tmp/porta" ] && break; sleep 0.1; done
 export R2_ACCESS_KEY_ID=test R2_SECRET_ACCESS_KEY=test R2_ACCOUNT_ID=test R2_BUCKET=bucket
 R2_ENDPOINT=http://127.0.0.1:$(cat "$tmp/porta")
 export R2_ENDPOINT
-unset TESTFLIGHT_URL PLAY_TEST_URL CHROME_TEST_URL
+unset TESTFLIGHT_URL PLAY_TEST_URL
 
 r2=$tmp/r2/bucket
 sito=$tmp/sito

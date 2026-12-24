@@ -1,4 +1,4 @@
-# Calcola il numero di build e crea il tag della release. Contratto e esempio di chiamata: README.md.
+# Calcola il numero di build e crea il tag della release. Contratto: README.md.
 name: Versione
 
 on:

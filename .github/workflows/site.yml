@@ -94,6 +94,5 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           TESTFLIGHT_URL: ${{ vars.TESTFLIGHT_URL }}
           PLAY_TEST_URL: ${{ vars.PLAY_TEST_URL }}
-          CHROME_TEST_URL: ${{ vars.CHROME_TEST_URL }}
           MODO: ${{ github.event_name == 'push' && 'senza-versione' || 'tutto' }}
         run: .officina/script/release/pubblica_sito.sh sito "$MODO"

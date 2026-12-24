@@ -1,5 +1,5 @@
 # Release iOS di un'app a partire dal tag creato da versione.yml: archivio (`build`), IPA firmato da Apple e caricato su App
-# Store Connect (`store`). Contratto e esempio di chiamata: README.md.
+# Store Connect (`store`). Contratto: README.md.
 name: iOS
 
 on:

@@ -1,5 +1,5 @@
 # Release Android di un'app a partire dal tag creato da versione.yml: APK firmato su R2 e GitHub Release (`site`,
-# `pubblica`) e AAB su Google Play (`store`). Contratto e esempio di chiamata: README.md.
+# `pubblica`) e AAB su Google Play (`store`). Contratto: README.md.
 name: Android
 
 on:

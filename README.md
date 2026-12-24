@@ -101,17 +101,16 @@ Un workflow chiamato non può avere più permessi di quelli concessi dal chiaman
 
 ## Release (`release.yml`)
 
-`.github/workflows/release.yml` è la release completa: ogni app chiama solo questo, con un file uguale per tutte. I job:
+`.github/workflows/release.yml` è la release completa e l'unico workflow di release che un'app chiama. I job:
 
 - `controlli`: si ferma prima di creare il tag se qualcosa manca (vedi sotto).
 - `versione`: crea il tag ([Versione](#versione-versioneyml)).
-- `macos` e `chrome`: ognuno solo se è in `platforms` ([macOS](#macos-macosyml), [Chrome](#chrome-chromeyml)).
-
-`platforms` accetta `macos`, `ios`, `android`, `windows`, `linux` e `chrome`. Oggi sono collegate solo `macos` e `chrome`: con un'altra, o con un nome sconosciuto, la release si ferma prima del tag.
+- `macos`, `ios`, `android`, `windows`, `linux` e `chrome`: ognuno solo se è nella variabile `PLATFORMS`.
+- `pagina`: pubblica il [sito](#sito-siteyml) con le pagine download quando tutte le piattaforme sono riuscite. Senza `site/` né `tool/ci/site.sh` è saltato.
 
 ### File dell'app
 
-`.github/workflows/release.yml` nel repo dell'app. Cambia solo la riga `platforms`; i segreti si elencano tutti, anche quelli che l'app non ha.
+`.github/workflows/release.yml`, identico in ogni app. I segreti si elencano tutti, anche quelli che l'app non ha; ciò che cambia da un'app all'altra sta nelle variabili del repo.
 
 ```yaml
 name: Release
@@ -134,17 +133,21 @@ jobs:
     uses: camillobucciarelli/officina/.github/workflows/release.yml@<sha> # vX.Y.Z
     with:
       channel: ${{ inputs.channel }}
-      platforms: macos # l'unica riga che cambia da un'app all'altra
     secrets:
       ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
       MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
       MACOS_PROVISION_PROFILE_BASE64: ${{ secrets.MACOS_PROVISION_PROFILE_BASE64 }}
+      MACOS_EXTENSION_PROVISION_PROFILE_BASE64: ${{ secrets.MACOS_EXTENSION_PROVISION_PROFILE_BASE64 }}
       APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
       APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
       APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
       SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -153,6 +156,9 @@ jobs:
       MAS_CERTIFICATE_P12_BASE64: ${{ secrets.MAS_CERTIFICATE_P12_BASE64 }}
       MAS_CERTIFICATE_PASSWORD: ${{ secrets.MAS_CERTIFICATE_PASSWORD }}
       MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
+      MAS_EXTENSION_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_EXTENSION_PROVISION_PROFILE_BASE64 }}
+      # Valore nell'environment `play-store`.
+      PLAY_SERVICE_ACCOUNT_JSON_BASE64: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON_BASE64 }}
       # Valori nell'environment `chrome-web-store`.
       CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
       CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
@@ -161,16 +167,55 @@ jobs:
       CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID }}
 ```
 
-Che cosa contiene ogni segreto e dove si crea: [Segreti di macOS](#segreti) e [Segreti di Chrome](#segreti-1). GitHub rifiuta il workflow se il file non ne passa uno; se invece il segreto è passato ma non esiste, arriva vuoto e lo trovano i controlli.
+GitHub rifiuta il workflow se il file non passa uno dei segreti. Se invece lo passa ma il segreto non esiste, arriva vuoto: lo trovano i controlli, solo se serve a una piattaforma dell'app.
+
+### Variabili
+
+Tutte variabili di repo ("Settings" → "Secrets and variables" → "Actions" → "Variables").
+
+| Variabile | Serve a | Valore |
+| --- | --- | --- |
+| `PLATFORMS` | tutte le app | le piattaforme, separate da spazi: `macos`, `ios`, `android`, `windows`, `linux`, `chrome` |
+| `APP` | `android`, `windows`, `linux` | nome dell'app nei file, per esempio `Postino` per `Postino-1.7.1.1007001.apk` |
+| `SITE_URL` | `android`, `windows`, `linux` | `https://<dominio del bucket R2>`, senza `/` finale |
+| `ANDROID_CERT_SHA256` | `android` | impronta SHA-256 del certificato della chiave di upload, con o senza `:` ([come leggerla](#android-androidyml)) |
+| `SOLO_BETA` (facoltativa) | `windows`, `linux` | le piattaforme ancora in prova, separate da spazi: anche una release esce solo su `beta-latest`. Per promuoverne una la si toglie dall'elenco |
+| `GOOGLE_PLAY_TRACK` (facoltativa) | `android` | predefinito `internal`; `production` è rifiutato, si promuove dalla Play Console |
+| `GOOGLE_PLAY_RELEASE_STATUS` (facoltativa) | `android` | `completed` (predefinito) o `draft`, in maiuscolo o minuscolo |
+| `TESTFLIGHT_URL`, `PLAY_TEST_URL` | il sito, se usa i loro segnaposto | link di invito alla beta |
+
+### Segreti
+
+| Segreto | Dove | Serve a |
+| --- | --- | --- |
+| `ENV_DART_DEFINE`: oggetto JSON | repo | le app con `.env.dart.define.example.json` |
+| `APPLE_TEAM_ID` | repo | `macos`, `ios` |
+| `APP_STORE_CONNECT_API_KEY_BASE64`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`: anche per la notarizzazione. Per `ios` la chiave deve avere il ruolo Admin: con App Manager si può caricare, ma Apple non le fa usare i certificati che gestisce lei | repo | `macos`, `ios` |
+| `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`: Developer ID Application, più Developer ID Installer nello stesso p12 se l'app ha `release_extra.sh` | repo | `macos` |
+| `MACOS_PROVISION_PROFILE_BASE64`: profilo Developer ID | repo | `macos` |
+| `MACOS_EXTENSION_PROVISION_PROFILE_BASE64`: profilo Developer ID dell'estensione | repo | `macos`, solo se l'app ha un'estensione |
+| `SPARKLE_ED_PRIVATE_KEY` | repo | `macos` |
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`: la chiave di upload | repo | `android` |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`, `R2_BUCKET` | repo | `macos`, `android`, `windows`, `linux` e il sito |
+| `MAS_CERTIFICATE_P12_BASE64`, `MAS_CERTIFICATE_PASSWORD`: Apple Distribution e Mac Installer nello stesso p12 | environment `app-store` | `macos` |
+| `MAS_PROVISION_PROFILE_BASE64`: profilo Mac App Store | environment `app-store` | `macos` |
+| `MAS_EXTENSION_PROVISION_PROFILE_BASE64`: profilo Mac App Store dell'estensione | environment `app-store` | `macos`, solo se l'app ha un'estensione |
+| `PLAY_SERVICE_ACCOUNT_JSON_BASE64`: chiave JSON dell'account di servizio | environment `play-store` | `android` |
+| `CHROME_WEB_STORE_CLIENT_ID`, `CHROME_WEB_STORE_CLIENT_SECRET`: client OAuth di Google Cloud | environment `chrome-web-store` | `chrome` |
+| `CHROME_WEB_STORE_REFRESH_TOKEN`: refresh token con lo scope `chromewebstore` | environment `chrome-web-store` | `chrome` |
+| `CHROME_WEB_STORE_PUBLISHER_ID`, `CHROME_WEB_STORE_EXTENSION_ID`: ID dell'editore, dalla dashboard, e dell'elemento | environment `chrome-web-store` | `chrome` |
+
+Gli environment vanno creati prima della prima release: se mancano, GitHub li crea vuoti e senza protezioni.
 
 ### Controlli prima del tag
 
 - L'avvio è dal ramo predefinito.
-- `platforms` contiene solo piattaforme collegate.
-- I segreti di repo delle piattaforme attive esistono.
+- `PLATFORMS` contiene solo piattaforme conosciute, `SOLO_BETA` solo `windows` e `linux`.
+- Le variabili non facoltative delle piattaforme attive esistono e hanno la forma giusta.
+- I segreti di repo delle piattaforme attive, e del sito se c'è, esistono. Non ci si ferma per ciò che serve solo ad altre piattaforme.
 - Se l'app ha `.env.dart.define.example.json` alla radice, `ENV_DART_DEFINE` è un oggetto JSON con tutte le sue chiavi, non vuote e diverse dal valore d'esempio. Nel file di esempio vanno quindi solo segnaposto, mai un valore valido.
 
-I segreti di un environment non sono leggibili qui: li controlla, dopo il tag, il job che li usa. Se ne manca uno, crearlo e usare "Re-run failed jobs" (vedi [Riprendere una release fallita](#riprendere-una-release-fallita)).
+Li controlla invece il job che li usa, dopo il tag: i segreti di un environment, che qui non sono leggibili, e i profili dell'estensione. Se ne manca uno, crearlo e usare "Re-run failed jobs" (vedi [Riprendere una release fallita](#riprendere-una-release-fallita)).
 
 ## Versione (`versione.yml`)
 
@@ -179,38 +224,6 @@ I segreti di un environment non sono leggibili qui: li controlla, dopo il tag, i
 - X.Y.Z e +N vengono da `pubspec.yaml` alla radice; se non c'è, da `Info.plist` (`CFBundleShortVersionString` e `CFBundleVersion`).
 - N è un contatore unico per app: il più alto fra il +N del file e quelli dei tag `v*` (beta comprese), più 1.
 - Una beta di una X.Y.Z già rilasciata è rifiutata; una nuova release della stessa X.Y.Z no.
-
-```yaml
-name: Release
-
-on:
-  workflow_dispatch:
-    inputs:
-      channel:
-        type: choice
-        options: [beta, release]
-        default: beta
-
-permissions:
-  contents: read
-
-jobs:
-  versione:
-    permissions:
-      contents: write # push del tag
-    uses: camillobucciarelli/officina/.github/workflows/versione.yml@<sha>
-    with:
-      channel: ${{ inputs.channel }}
-
-  # Segnaposto: i job di build e pubblicazione.
-  build:
-    needs: versione
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.versione.outputs.tag }}
-```
 
 Se un job successivo fallisce, usare "Re-run failed jobs": riparte con lo stesso tag. "Re-run all jobs" riesegue anche `versione` e crea un nuovo numero e un nuovo tag.
 
@@ -227,7 +240,7 @@ I job di release stanno nello stesso workflow: un tag creato con il token del wo
 | `<piattaforma>/latest/<App>.<ext>` e `version.json` | solo release |
 
 - `version.json` è `{version, build, url}`; `url` punta al file con la versione.
-- Con `SOLO_BETA=true` anche una release scrive solo `beta-latest`: è la piattaforma ancora in prova. Il file con la versione e la GitHub Release ci sono comunque.
+- Con `SOLO_BETA=true`, che i workflow passano per le piattaforme nella variabile `SOLO_BETA` del repo, anche una release scrive solo `beta-latest`: è la piattaforma ancora in prova. Il file con la versione e la GitHub Release ci sono comunque.
 - Un file extra può avere un nome fisso, senza versione: resta uguale in tutte le chiavi e nella GitHub Release.
 - `latest` e `beta-latest` avanzano solo se X.Y.Z **e** N sono maggiori o uguali a quelli pubblicati. Un hotfix di una linea vecchia esce quindi con i suoi file e la sua GitHub Release, senza essere offerto a chi ha una versione più nuova; il job lo segnala con un avviso.
 - Si può rilanciare con gli stessi file dopo un errore a metà. Con byte diversi per un file già pubblicato si ferma.
@@ -262,7 +275,7 @@ I job di release stanno nello stesso workflow: un tag creato con il token del wo
   | `__VERSION__` | `X.Y.Z.N` o `X.Y.Z-beta.N`, come nelle chiavi R2 |
   | `__SHORT_VERSION__` | `X.Y.Z` |
   | `__BUILD__` | `N` |
-  | `__TESTFLIGHT_URL__`, `__PLAY_TEST_URL__`, `__CHROME_TEST_URL__` | la variabile di repo `TESTFLIGHT_URL`, `PLAY_TEST_URL` o `CHROME_TEST_URL`; se manca e il sito la usa, il job fallisce |
+  | `__TESTFLIGHT_URL__`, `__PLAY_TEST_URL__` | la variabile di repo `TESTFLIGHT_URL` o `PLAY_TEST_URL`; se manca e il sito la usa, il job fallisce |
 
 - I file in una cartella `beta` (`beta/download.html`, `en/beta/download.html`) prendono la versione da `beta-latest`, tutti gli altri da `latest`: la più alta fra i `version.json` di macOS, Android, Windows e Linux su R2.
 - I link ai file della release si scrivono `<piattaforma>/__VERSION__/<App>-__VERSION__.<ext>`, relativi alla pagina. Le pagine di un canale escono solo se tutti quei file sono su R2:
@@ -301,7 +314,7 @@ jobs:
       R2_BUCKET: ${{ secrets.R2_BUCKET }}
 ```
 
-Nella release il job `pagina` è lo stesso, con la stessa `concurrency` e `needs` su tutte le piattaforme. Se fallisce, basta avviare `Site` a mano: non serve una nuova release.
+Nella [release](#release-releaseyml) lo stesso workflow è il job `pagina`, nella stessa coda. Se fallisce, basta avviare `Site` a mano: non serve una nuova release.
 
 ## Windows e Linux (`windows.yml`, `linux.yml`)
 
@@ -310,33 +323,7 @@ Pubblicano l'app Flutter dal tag creato da `versione`: `<App>-<versione>.zip` pe
 - `site`: compila su `windows-2022` o `ubuntu-24.04`, senza i segreti di pubblicazione, e prepara archivio e `version.json`.
 - `pubblica`: su una macchina nuova, con le regole di [Pubblicazione](#pubblicazione-pubblicash).
 
-| Input | Valore |
-| --- | --- |
-| `tag` | l'output `tag` di `versione` |
-| `app` | nome dell'app nei file, per esempio `Postino` |
-| `site-url` | `https://<dominio del bucket R2>`, senza `/` finale |
-| `solo-beta` (default `false`) | `true` finché la piattaforma è in prova: anche una release esce solo su `beta-latest`, e l'app riceve `APP_CHANNEL=beta`, così cerca lì gli aggiornamenti |
-
-Segreti, tutti nel repo: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`, `R2_BUCKET` e, facoltativo, `ENV_DART_DEFINE`. Il chiamante concede `contents: write`.
-
-```yaml
-  windows: # `linux` è uguale
-    needs: versione
-    permissions:
-      contents: write # GitHub Release
-    uses: camillobucciarelli/officina/.github/workflows/windows.yml@<sha>
-    with:
-      tag: ${{ needs.versione.outputs.tag }}
-      app: Prova
-      site-url: https://prova.example
-      solo-beta: true
-    secrets:
-      ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
-```
+Con la piattaforma in `SOLO_BETA` anche una release esce solo su `beta-latest`, e l'app riceve `APP_CHANNEL=beta`, così cerca lì gli aggiornamenti.
 
 ### Contratto dell'app
 
@@ -370,74 +357,6 @@ Chiavi R2 e regole sono quelle di [Pubblicazione](#pubblicazione-pubblicash), co
 - `store`: App Sandbox, `LSApplicationCategoryType` e `ITSAppUsesNonExemptEncryption` a `false`.
 - Un bucket R2 per app.
 
-### Segreti
-
-| Segreto | Dove |
-| --- | --- |
-| `ENV_DART_DEFINE` (facoltativo): JSON o `.env` | repo |
-| `APPLE_TEAM_ID` | repo |
-| `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`: Developer ID Application, più Developer ID Installer nello stesso p12 se l'app ha `release_extra.sh` | repo |
-| `MACOS_PROVISION_PROFILE_BASE64`: profilo Developer ID | repo |
-| `MACOS_EXTENSION_PROVISION_PROFILE_BASE64`: profilo Developer ID dell'estensione, solo per le app che ne hanno una | repo |
-| `APP_STORE_CONNECT_API_KEY_BASE64`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`: anche per la notarizzazione | repo |
-| `SPARKLE_ED_PRIVATE_KEY` | repo |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`, `R2_BUCKET` | repo |
-| `MAS_CERTIFICATE_P12_BASE64`, `MAS_CERTIFICATE_PASSWORD`: Apple Distribution e Mac Installer nello stesso p12 | environment `app-store` |
-| `MAS_PROVISION_PROFILE_BASE64`: profilo Mac App Store | environment `app-store` |
-| `MAS_EXTENSION_PROVISION_PROFILE_BASE64`: profilo Mac App Store dell'estensione, solo per le app che ne hanno una | environment `app-store` |
-
-Il chiamante passa per nome anche i segreti dell'environment. L'environment va creato prima della prima release: se manca, GitHub lo crea vuoto e senza protezioni.
-
-### Esempio di chiamata
-
-```yaml
-name: Release
-
-on:
-  workflow_dispatch:
-    inputs:
-      channel:
-        type: choice
-        options: [beta, release]
-        default: beta
-
-permissions:
-  contents: read
-
-jobs:
-  versione:
-    permissions:
-      contents: write # push del tag
-    uses: camillobucciarelli/officina/.github/workflows/versione.yml@<sha>
-    with:
-      channel: ${{ inputs.channel }}
-
-  macos:
-    needs: versione
-    permissions:
-      contents: write # GitHub Release
-    uses: camillobucciarelli/officina/.github/workflows/macos.yml@<sha>
-    with:
-      tag: ${{ needs.versione.outputs.tag }}
-    secrets:
-      ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
-      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-      MACOS_PROVISION_PROFILE_BASE64: ${{ secrets.MACOS_PROVISION_PROFILE_BASE64 }}
-      APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
-      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-      SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
-      MAS_CERTIFICATE_P12_BASE64: ${{ secrets.MAS_CERTIFICATE_P12_BASE64 }}
-      MAS_CERTIFICATE_PASSWORD: ${{ secrets.MAS_CERTIFICATE_PASSWORD }}
-      MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
-```
-
 ### Riprendere una release fallita
 
 - "Re-run failed jobs" rilancia solo i job falliti, con lo stesso tag. Se è fallito `pubblica` riusa gli stessi file, senza ricompilare né rifirmare.
@@ -459,25 +378,7 @@ jobs:
 - `ITSAppUsesNonExemptEncryption` a `false`; le estensioni hanno la stessa versione dell'app e un identificatore che comincia con il suo.
 - Gli identificatori dell'app e delle estensioni, con le loro capability, esistono già nel portale Apple.
 
-### Chiamata
-
-Il chiamante concede `contents: read` e passa `ENV_DART_DEFINE` (facoltativo), `APPLE_TEAM_ID`, `APP_STORE_CONNECT_API_KEY_BASE64`, `APP_STORE_CONNECT_KEY_ID` e `APP_STORE_CONNECT_ISSUER_ID`, gli stessi segreti di [macOS](#segreti). La chiave API deve avere il ruolo Admin: con App Manager si può caricare, ma Apple non fa usare a una chiave i certificati che gestisce lei.
-
-```yaml
-  ios:
-    needs: versione
-    permissions:
-      contents: read
-    uses: camillobucciarelli/officina/.github/workflows/ios.yml@<sha>
-    with:
-      tag: ${{ needs.versione.outputs.tag }}
-    secrets:
-      ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
-      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-```
+### Riprendere una release iOS
 
 "Re-run failed jobs" su `store` riusa lo stesso archivio. App Store Connect rifiuta un numero di build già caricato: in quel caso il caricamento precedente era riuscito.
 
@@ -496,35 +397,6 @@ Sullo store vanno solo le release. Con un tag beta gira solo `build`, `store` è
 - Deve lasciare un solo zip in `build/chrome/`, con `manifest.json` alla radice e `version` uguale a `X.Y.Z.N`. Chrome accetta parti fino a 65535.
 - L'elemento si crea a mano nella dashboard e la prima versione si pubblica da lì: l'API non può farlo. Lo stesso vale dopo un cambio di visibilità.
 
-### Segreti
-
-Tutti nell'environment `chrome-web-store`, da creare prima della prima release; il chiamante li passa comunque per nome.
-
-| Segreto | Contenuto |
-| --- | --- |
-| `CHROME_WEB_STORE_CLIENT_ID`, `CHROME_WEB_STORE_CLIENT_SECRET` | client OAuth di Google Cloud |
-| `CHROME_WEB_STORE_REFRESH_TOKEN` | refresh token con lo scope `chromewebstore` |
-| `CHROME_WEB_STORE_PUBLISHER_ID` | ID dell'editore, dalla dashboard |
-| `CHROME_WEB_STORE_EXTENSION_ID` | ID dell'elemento |
-
-### Esempio di chiamata
-
-```yaml
-  chrome:
-    needs: versione
-    permissions:
-      contents: read
-    uses: camillobucciarelli/officina/.github/workflows/chrome.yml@<sha>
-    with:
-      tag: ${{ needs.versione.outputs.tag }}
-    secrets:
-      CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
-      CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
-      CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
-      CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID }}
-      CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID }}
-```
-
 ### Riprendere una release fallita
 
 - "Re-run failed jobs" è sicuro e riusa lo stesso zip, conservato 30 giorni: se la versione è già in revisione o pubblicata il job finisce verde senza ricaricarla; se è approvata ma non pubblicata, la pubblica.
@@ -541,12 +413,7 @@ Tutti nell'environment `chrome-web-store`, da creare prima della prima release; 
 - `pubblica`: carica l'APK su R2 e nella GitHub Release, con le regole di [Pubblicazione](#pubblicazione-pubblicash).
 - `store`: carica l'AAB su Google Play. È indipendente da `pubblica`.
 
-### Input
-
-- `tag`
-- `app`: il nome nei file, per esempio `Postino` per `Postino-1.7.1.1007001.apk`.
-- `site-url`: `https://<dominio del bucket>`, senza `/` finale.
-- `android-cert-sha256`: impronta SHA-256 del certificato della chiave di upload, con o senza `:`. È pubblica: `apksigner verify --print-certs <apk già pubblicato>`, `keytool -printcert -jarfile <aab>` o, nella Play Console, il certificato della chiave di caricamento (non quello di firma dell'app).
+L'impronta in `ANDROID_CERT_SHA256` è pubblica. La danno `apksigner verify --print-certs <apk già pubblicato>`, `keytool -printcert -jarfile <aab>` o, nella Play Console, il certificato della chiave di caricamento (non quello di firma dell'app).
 
 ### Contratto dell'app
 
@@ -568,19 +435,6 @@ Tutti nell'environment `chrome-web-store`, da creare prima della prima release; 
 
   `versionCode` e `versionName` restano `flutter.versionCode` e `flutter.versionName`.
 - `tool/ci/release.sh` (facoltativo, eseguibile) sostituisce il comando di Flutter. Riceve `android site` o `android store` e, come variabili, `VERSION`, `BUILD`, `CHANNEL` ed `ENV_DART_DEFINE`. Deve lasciare `build/app/outputs/flutter-apk/app-site-release.apk` o `build/app/outputs/bundle/storeRelease/app-store-release.aab`.
-
-### Segreti e variabili
-
-| Nome | Dove |
-| --- | --- |
-| `ENV_DART_DEFINE` (facoltativo): JSON o `.env` | segreto di repo |
-| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`: la chiave di upload | segreti di repo |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`, `R2_BUCKET` | segreti di repo |
-| `PLAY_SERVICE_ACCOUNT_JSON_BASE64`: chiave JSON dell'account di servizio | segreto dell'environment `play-store` |
-| `GOOGLE_PLAY_TRACK`: predefinito `internal`; `production` è rifiutato, si promuove dalla Play Console | variabile di repo |
-| `GOOGLE_PLAY_RELEASE_STATUS`: `completed` (predefinito) o `draft`, in maiuscolo o minuscolo | variabile di repo |
-
-Il chiamante concede `contents: write` e passa per nome tutti i segreti, anche quello dell'environment. Le variabili sono quelle del suo repo.
 
 ### Google Play
 

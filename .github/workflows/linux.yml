@@ -1,5 +1,5 @@
 # Release Linux di un'app Flutter a partire dal tag creato da versione.yml: tar.gz su R2 e nella GitHub Release.
-# Contratto e esempio di chiamata: README.md.
+# Contratto: README.md.
 name: Linux
 
 on:
