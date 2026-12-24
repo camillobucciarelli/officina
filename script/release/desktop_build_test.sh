@@ -70,7 +70,8 @@ contiene log 'ENV_DART_DEFINE vuoto'
 contiene versione.args 'runner/Release/prova_app.exe'
 contiene runtime.args host # il controllo del runtime vede anche gli extra
 contiene fuori/version.json 'https://prova.test/windows/1.2.3-beta.45/Prova-1.2.3-beta.45.zip'
-unzip -q fuori/Prova-1.2.3-beta.45.zip
+# Sul runner Windows c'è 7z e può mancare unzip.
+if command -v unzip > /dev/null; then unzip -q fuori/*.zip; else 7z x fuori/*.zip > /dev/null; fi
 [ -f Prova-1.2.3-beta.45/prova_app.exe ] && [ -f Prova-1.2.3-beta.45/host/extra.txt ] || errore "contenuto dello zip"
 
 compila linux || errore "senza hook"
