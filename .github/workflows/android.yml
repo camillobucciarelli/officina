@@ -101,8 +101,6 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: .officina
           persist-credentials: false
-      - name: Versione, numero di build e canale dal tag
-        run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
       # Nessuna cache: qui passano le chiavi dell'app, e né l'SDK né Gradle devono venire da un altro workflow.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -113,6 +111,9 @@ jobs:
         with:
           channel: stable
           flutter-version-file: .fvmrc
+      # Dopo flutter-action, che leggerebbe CHANNEL dall'ambiente come canale di Flutter.
+      - name: Versione, numero di build e canale dal tag
+        run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
       - name: Build
         env:
           ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
