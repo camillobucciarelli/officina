@@ -407,7 +407,7 @@ jobs:
 - `tag`
 - `app`: il nome nei file, per esempio `Postino` per `Postino-1.7.1.1007001.apk`.
 - `site-url`: `https://<dominio del bucket>`, senza `/` finale.
-- `android-cert-sha256`: impronta SHA-256 del certificato della chiave di upload, con o senza `:`. È pubblica: `keytool -printcert -jarfile <apk o aab già pubblicato>`, o la Play Console.
+- `android-cert-sha256`: impronta SHA-256 del certificato della chiave di upload, con o senza `:`. È pubblica: `apksigner verify --print-certs <apk già pubblicato>`, `keytool -printcert -jarfile <aab>` o, nella Play Console, il certificato della chiave di caricamento (non quello di firma dell'app).
 
 ### Contratto dell'app
 
