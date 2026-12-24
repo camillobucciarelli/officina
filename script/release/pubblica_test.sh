@@ -167,6 +167,11 @@ rm "$tmp/r2/bucket/linux/2.0.0.20/Prova-2.0.0.20.tar.gz"
 echo altro > "$tmp/dist/Supporto.pkg"
 rifiuta "un extra diverso ferma tutto prima dei caricamenti" "contenuto diverso"
 nuovo
+prepara linux
+SOLO_BETA=true esegui v2.0.0+20 linux || errore "solo beta"
+caricati "solo beta: una release non tocca latest" linux/2.0.0.20/Prova-2.0.0.20.tar.gz linux/2.0.0.20/Supporto.pkg \
+  ${alias_linux#*latest/version.json }
+nuovo
 prepara windows
 rifiuta "url di un'altra piattaforma" "non corrisponde"
 prepara linux

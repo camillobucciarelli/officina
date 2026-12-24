@@ -1,0 +1,138 @@
+# Release Windows di un'app Flutter a partire dal tag creato da versione.yml: zip su R2 e nella GitHub Release.
+# Contratto e esempio di chiamata: README.md.
+name: Windows
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Il tag da pubblicare: vX.Y.Z+N o vX.Y.Z-beta+N.'
+        type: string
+        required: true
+      app:
+        description: "Nome dell'app nei file: <App>-<versione>.zip."
+        type: string
+        required: true
+      site-url:
+        description: 'https://<dominio del bucket R2>, senza / finale.'
+        type: string
+        required: true
+      solo-beta:
+        description: 'true finché la piattaforma è in prova: anche una release esce solo su beta-latest.'
+        type: boolean
+        default: false
+    secrets:
+      ENV_DART_DEFINE:
+        required: false
+      R2_ACCESS_KEY_ID:
+        required: true
+      R2_SECRET_ACCESS_KEY:
+        required: true
+      R2_ACCOUNT_ID:
+        required: true
+      R2_BUCKET:
+        required: true
+
+permissions: {}
+
+env:
+  TAG: ${{ inputs.tag }}
+  SOLO_BETA: ${{ inputs.solo-beta }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Il codice dell'app gira solo qui, senza i segreti di pubblicazione.
+  site:
+    runs-on: windows-2022 # immagine fissa, come in pr.yml
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      # Un segreto non passato o non creato arriva vuoto, senza errore. Qui entrano solo true o false, mai i valori.
+      - name: Tag valido e segreti presenti
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID != '' }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY != '' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID != '' }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET != '' }}
+        run: |
+          # Il controllo completo è in tag.sh, che però arriva solo dopo i checkout.
+          [[ $TAG =~ ^v[0-9.]+(-beta)?\+[0-9]+$ ]] || { echo "::error::Tag non valido"; exit 1; }
+          mancano=0
+          for nome in R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_ACCOUNT_ID R2_BUCKET; do
+            [ "${!nome}" = true ] || { echo "::error::Segreto $nome non impostato"; mancano=1; }
+          done
+          exit "$mancano"
+      # Il commit del tag, non quello del ramo: nel frattempo il ramo può essere andato avanti.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      # Gli script di officina, allo stesso commit di questo workflow. Dopo l'app, il cui checkout pulisce la cartella.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .officina
+          persist-credentials: false
+      # Con `solo-beta` anche una release si scarica dalla pagina beta: l'app deve cercare gli aggiornamenti lì.
+      - name: Versione, numero di build e canale dal tag
+        run: |
+          .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
+          [ "$SOLO_BETA" = false ] || echo CHANNEL=beta >> "$GITHUB_ENV"
+      # flutter-action scompatta l'SDK con unzip, che su Windows può mancare.
+      - name: unzip per Git Bash
+        run: command -v unzip || choco install unzip -y --no-progress
+      # Nessuna cache: qui passano le chiavi dell'app, e l'SDK non deve venire da un altro workflow.
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version-file: .fvmrc
+      - name: Build, zip e version.json
+        env:
+          APP: ${{ inputs.app }}
+          SITE_URL: ${{ inputs.site-url }}
+          ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
+        run: .officina/script/release/desktop_build.sh windows "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-site
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          overwrite: true # se si rilancia `site`
+          retention-days: 30 # quanto GitHub permette di rilanciare `pubblica`
+
+  # Macchina nuova, solo script di officina. Se fallisce si rilancia da solo, con gli stessi byte.
+  pubblica:
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # GitHub Release
+    # Una alla volta, fra tutte le piattaforme e le release del repo (README.md, «Pubblicazione»).
+    concurrency:
+      group: officina-pubblica
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .officina
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-site
+          path: release
+      - name: R2 e GitHub Release
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: .officina/script/release/pubblica.sh windows release
