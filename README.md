@@ -105,10 +105,8 @@ Un workflow chiamato non può avere più permessi di quelli concessi dal chiaman
 
 - `controlli`: si ferma prima di creare il tag se qualcosa manca (vedi sotto).
 - `versione`: crea il tag ([Versione](#versione-versioneyml)).
-- `macos`, `android`, `windows`, `linux` e `chrome`: ognuno solo se è nella variabile `PLATFORMS`.
+- `macos`, `ios`, `android`, `windows`, `linux` e `chrome`: ognuno solo se è nella variabile `PLATFORMS`.
 - `pagina`: pubblica il [sito](#sito-siteyml) con le pagine download quando tutte le piattaforme sono riuscite. Senza `site/` né `tool/ci/site.sh` è saltato.
-
-`ios` non è ancora collegata: come un nome sconosciuto, ferma la release prima del tag.
 
 ### File dell'app
 
@@ -177,7 +175,7 @@ Tutte variabili di repo ("Settings" → "Secrets and variables" → "Actions" �
 
 | Variabile | Serve a | Valore |
 | --- | --- | --- |
-| `PLATFORMS` | tutte le app | le piattaforme, separate da spazi: `macos`, `android`, `windows`, `linux`, `chrome` |
+| `PLATFORMS` | tutte le app | le piattaforme, separate da spazi: `macos`, `ios`, `android`, `windows`, `linux`, `chrome` |
 | `APP` | `android`, `windows`, `linux` | nome dell'app nei file, per esempio `Postino` per `Postino-1.7.1.1007001.apk` |
 | `SITE_URL` | `android`, `windows`, `linux` | `https://<dominio del bucket R2>`, senza `/` finale |
 | `ANDROID_CERT_SHA256` | `android` | impronta SHA-256 del certificato della chiave di upload, con o senza `:` ([come leggerla](#android-androidyml)) |
@@ -191,8 +189,8 @@ Tutte variabili di repo ("Settings" → "Secrets and variables" → "Actions" �
 | Segreto | Dove | Serve a |
 | --- | --- | --- |
 | `ENV_DART_DEFINE`: oggetto JSON | repo | le app con `.env.dart.define.example.json` |
-| `APPLE_TEAM_ID` | repo | `macos` |
-| `APP_STORE_CONNECT_API_KEY_BASE64`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`: anche per la notarizzazione | repo | `macos` |
+| `APPLE_TEAM_ID` | repo | `macos`, `ios` |
+| `APP_STORE_CONNECT_API_KEY_BASE64`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`: anche per la notarizzazione. Per `ios` la chiave deve avere il ruolo Admin: con App Manager si può caricare, ma Apple non le fa usare i certificati che gestisce lei | repo | `macos`, `ios` |
 | `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`: Developer ID Application, più Developer ID Installer nello stesso p12 se l'app ha `release_extra.sh` | repo | `macos` |
 | `MACOS_PROVISION_PROFILE_BASE64`: profilo Developer ID | repo | `macos` |
 | `MACOS_EXTENSION_PROVISION_PROFILE_BASE64`: profilo Developer ID dell'estensione | repo | `macos`, solo se l'app ha un'estensione |
@@ -212,7 +210,7 @@ Gli environment vanno creati prima della prima release: se mancano, GitHub li cr
 ### Controlli prima del tag
 
 - L'avvio è dal ramo predefinito.
-- `PLATFORMS` contiene solo piattaforme collegate, `SOLO_BETA` solo `windows` e `linux`.
+- `PLATFORMS` contiene solo piattaforme conosciute, `SOLO_BETA` solo `windows` e `linux`.
 - Le variabili non facoltative delle piattaforme attive esistono e hanno la forma giusta.
 - I segreti di repo delle piattaforme attive, e del sito se c'è, esistono. Non ci si ferma per ciò che serve solo ad altre piattaforme.
 - Se l'app ha `.env.dart.define.example.json` alla radice, `ENV_DART_DEFINE` è un oggetto JSON con tutte le sue chiavi, non vuote e diverse dal valore d'esempio. Nel file di esempio vanno quindi solo segnaposto, mai un valore valido.
@@ -380,25 +378,7 @@ Chiavi R2 e regole sono quelle di [Pubblicazione](#pubblicazione-pubblicash), co
 - `ITSAppUsesNonExemptEncryption` a `false`; le estensioni hanno la stessa versione dell'app e un identificatore che comincia con il suo.
 - Gli identificatori dell'app e delle estensioni, con le loro capability, esistono già nel portale Apple.
 
-### Chiamata
-
-Il chiamante concede `contents: read` e passa `ENV_DART_DEFINE` (facoltativo), `APPLE_TEAM_ID`, `APP_STORE_CONNECT_API_KEY_BASE64`, `APP_STORE_CONNECT_KEY_ID` e `APP_STORE_CONNECT_ISSUER_ID`, gli stessi segreti di [macOS](#segreti). La chiave API deve avere il ruolo Admin: con App Manager si può caricare, ma Apple non fa usare a una chiave i certificati che gestisce lei.
-
-```yaml
-  ios:
-    needs: versione
-    permissions:
-      contents: read
-    uses: camillobucciarelli/officina/.github/workflows/ios.yml@<sha>
-    with:
-      tag: ${{ needs.versione.outputs.tag }}
-    secrets:
-      ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
-      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-```
+### Riprendere una release iOS
 
 "Re-run failed jobs" su `store` riusa lo stesso archivio. App Store Connect rifiuta un numero di build già caricato: in quel caso il caricamento precedente era riuscito.
 

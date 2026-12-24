@@ -5,7 +5,8 @@ qui=$(cd "$(dirname "$0")" && pwd)
 script=$qui/controlli.sh
 workflow=$qui/../../.github/workflows/release.yml
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+finito= # bash 3.2 esce con 0 da una trap dopo una variabile non definita
+trap 'rm -rf "$tmp"; [ -n "$finito" ] || exit 1' EXIT
 cd "$tmp"
 
 r2='R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_ACCOUNT_ID R2_BUCKET'
@@ -13,6 +14,7 @@ segreti_di() { # <piattaforma>: i segreti di repo senza i quali la release non p
   case "$1" in
     macos) echo "APPLE_TEAM_ID MACOS_CERTIFICATE_P12_BASE64 MACOS_CERTIFICATE_PASSWORD MACOS_PROVISION_PROFILE_BASE64
       APP_STORE_CONNECT_API_KEY_BASE64 APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID SPARKLE_ED_PRIVATE_KEY $r2" ;;
+    ios) echo APPLE_TEAM_ID APP_STORE_CONNECT_API_KEY_BASE64 APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID ;;
     android) echo "ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD $r2" ;;
     windows | linux) echo "$r2" ;;
   esac
@@ -64,31 +66,28 @@ rifiuta 'ramo predefinito' 1 GITHUB_REF=refs/tags/main
 rifiuta 'Nessuna piattaforma' 1 PLATFORMS=
 rifiuta 'Nessuna piattaforma' 1 PLATFORMS=$' \n'
 for p in amiga macOS macos,ios '*'; do rifiuta "«${p}» sconosciuta" 1 PLATFORMS="macos $p"; done
-# Una piattaforma accettata senza job verrebbe saltata in silenzio dopo il tag; una con il job deve essere accettata.
+# Una piattaforma accettata senza job verrebbe saltata in silenzio dopo il tag.
 for p in macos ios android windows linux chrome; do
-  if grep -qF "uses: ./.github/workflows/$p.yml" "$workflow"; then
-    # Solo ciò che serve a lei: i segreti e le variabili delle altre piattaforme non devono bloccarla.
-    pronti=(PLATFORMS="$p")
-    for s in $(segreti_di macos); do pronti+=("$s="); done
-    for s in $(segreti_di "$p"); do pronti+=("$s=true"); done
-    for v in $(variabili_di "$p"); do
-      for coppia in "${valori[@]}"; do [ "${coppia%%=*}" != "$v" ] || pronti+=("$coppia"); done
-    done
-    accetta "piattaforme=[\"$p\"] solo_beta=[] sito=false" "${pronti[@]}"
-    for s in $(segreti_di "$p"); do
-      rifiuta "Segreto $s non impostato" 1 "${pronti[@]}" "$s=false"
-      grep -qF "$s: \${{ secrets.$s != '' }}" "$workflow" || fallito "release.yml non passa $s ai controlli"
-    done
-    for v in $(variabili_di "$p"); do
-      rifiuta "Variabile $v non impostata" 1 "${pronti[@]}" "$v="
-      rifiuta "La variabile $v non è" 1 "${pronti[@]}" "$v=VALORE/"
-      grep -qF "$v: \${{ vars.$v }}" "$workflow" || fallito "release.yml non passa $v ai controlli"
-    done
-    # Senza, le pagine download uscirebbero prima che la piattaforma abbia finito.
-    sed -n '/^  pagina:/,$p' "$workflow" | grep -E '^    needs: ' | grep -qw "$p" || fallito "pagina non aspetta $p"
-  else
-    rifiuta "«${p}» non ancora collegata" 1 PLATFORMS=$'macos\n'"$p"
-  fi
+  grep -qF "uses: ./.github/workflows/$p.yml" "$workflow" || fallito "$p non ha il job in release.yml"
+  # Solo ciò che serve a lei: i segreti e le variabili delle altre piattaforme non devono bloccarla.
+  pronti=(PLATFORMS="$p")
+  for s in $(segreti_di macos); do pronti+=("$s="); done
+  for s in $(segreti_di "$p"); do pronti+=("$s=true"); done
+  for v in $(variabili_di "$p"); do
+    for coppia in "${valori[@]}"; do [ "${coppia%%=*}" != "$v" ] || pronti+=("$coppia"); done
+  done
+  accetta "piattaforme=[\"$p\"] solo_beta=[] sito=false" "${pronti[@]}"
+  for s in $(segreti_di "$p"); do
+    rifiuta "Segreto $s non impostato" 1 "${pronti[@]}" "$s=false"
+    grep -qF "$s: \${{ secrets.$s != '' }}" "$workflow" || fallito "release.yml non passa $s ai controlli"
+  done
+  for v in $(variabili_di "$p"); do
+    rifiuta "Variabile $v non impostata" 1 "${pronti[@]}" "$v="
+    rifiuta "La variabile $v non è" 1 "${pronti[@]}" "$v=VALORE/"
+    grep -qF "$v: \${{ vars.$v }}" "$workflow" || fallito "release.yml non passa $v ai controlli"
+  done
+  # Senza, le pagine download uscirebbero prima che la piattaforma abbia finito.
+  sed -n '/^  pagina:/,$p' "$workflow" | grep -E '^    needs: ' | grep -qw "$p" || fallito "pagina non aspetta $p"
 done
 
 # Più piattaforme insieme: un errore per nome, anche se serve a tutte.
@@ -130,4 +129,5 @@ rifiuta 'CLIENTE manca' 1 ENV_DART_DEFINE='{"CLIENTE": "il-tuo-cliente", "CHIAVE
 rifiuta 'CLIENTE manca' 3 ENV_DART_DEFINE='{}'
 echo '[' > .env.dart.define.example.json
 rifiuta 'example.json non è un oggetto JSON' 1 ENV_DART_DEFINE='{"CLIENTE": "VALORE"}'
+finito=1
 echo "controlli.sh ok"

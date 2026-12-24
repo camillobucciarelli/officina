@@ -164,6 +164,21 @@ jobs:
       MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
       MAS_EXTENSION_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_EXTENSION_PROVISION_PROFILE_BASE64 }}
 
+  ios:
+    needs: [controlli, versione]
+    if: contains(fromJSON(needs.controlli.outputs.piattaforme), 'ios')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ios.yml
+    with:
+      tag: ${{ needs.versione.outputs.tag }}
+    secrets:
+      ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+
   android:
     needs: [controlli, versione]
     if: contains(fromJSON(needs.controlli.outputs.piattaforme), 'android')
@@ -241,7 +256,7 @@ jobs:
   # Le pagine download, quando tutte le piattaforme dell'app sono uscite. `!cancelled()` perché di solito qualcuna è
   # saltata, e senza funzioni di stato GitHub salterebbe anche questo job.
   pagina:
-    needs: [controlli, versione, macos, android, windows, linux, chrome]
+    needs: [controlli, versione, macos, ios, android, windows, linux, chrome]
     if: >-
       ${{ !cancelled() && needs.versione.result == 'success' && needs.controlli.outputs.sito == 'true'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}

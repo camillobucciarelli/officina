@@ -25,11 +25,12 @@ read -r -d '' -a piattaforme <<< "${PLATFORMS:-}" || true
 [ "${#piattaforme[@]}" -gt 0 ] || errore "Nessuna piattaforma nella variabile PLATFORMS."
 for p in ${piattaforme[@]+"${piattaforme[@]}"}; do
   case "$p" in
-    # Una piattaforma collegata ha qui i segreti e le variabili di repo che le servono e in release.yml il suo job.
+    # Ogni piattaforma ha qui i segreti e le variabili di repo che le servono e in release.yml il suo job.
     macos)
       segreti="$segreti $apple $r2 MACOS_CERTIFICATE_P12_BASE64 MACOS_CERTIFICATE_PASSWORD
         MACOS_PROVISION_PROFILE_BASE64 SPARKLE_ED_PRIVATE_KEY"
       ;;
+    ios) segreti="$segreti $apple" ;;
     android)
       segreti="$segreti $r2 ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD"
       variabili="$variabili APP SITE_URL ANDROID_CERT_SHA256"
@@ -39,7 +40,6 @@ for p in ${piattaforme[@]+"${piattaforme[@]}"}; do
       variabili="$variabili APP SITE_URL"
       ;;
     chrome) ;; # solo segreti di environment
-    ios) errore "Piattaforma «${p}» non ancora collegata a release.yml." ;;
     *) errore "Piattaforma «${p}» sconosciuta: usa macos, ios, android, windows, linux o chrome." ;;
   esac
 done
