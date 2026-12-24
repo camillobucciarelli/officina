@@ -106,9 +106,9 @@ Un workflow chiamato non può avere più permessi di quelli concessi dal chiaman
 
 - `controlli`: si ferma prima di creare il tag se qualcosa manca (vedi sotto).
 - `versione`: crea il tag ([Versione](#versione-versioneyml)).
-- `macos`: solo se è in `platforms` ([macOS](#macos-macosyml)).
+- `macos` e `chrome`: ognuno solo se è in `platforms` ([macOS](#macos-macosyml), [Chrome](#chrome-chromeyml)).
 
-`platforms` accetta `macos`, `ios`, `android`, `windows`, `linux` e `chrome`. Oggi è collegata solo `macos`: con un'altra, o con un nome sconosciuto, la release si ferma prima del tag.
+`platforms` accetta `macos`, `ios`, `android`, `windows`, `linux` e `chrome`. Oggi sono collegate solo `macos` e `chrome`: con un'altra, o con un nome sconosciuto, la release si ferma prima del tag.
 
 ### File dell'app
 
@@ -154,9 +154,15 @@ jobs:
       MAS_CERTIFICATE_P12_BASE64: ${{ secrets.MAS_CERTIFICATE_P12_BASE64 }}
       MAS_CERTIFICATE_PASSWORD: ${{ secrets.MAS_CERTIFICATE_PASSWORD }}
       MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
+      # Valori nell'environment `chrome-web-store`.
+      CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
+      CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
+      CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
+      CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID }}
+      CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID }}
 ```
 
-Che cosa contiene ogni segreto e dove si crea: [Segreti di macOS](#segreti). GitHub rifiuta il workflow se il file non ne passa uno; se invece il segreto è passato ma non esiste, arriva vuoto e lo trovano i controlli.
+Che cosa contiene ogni segreto e dove si crea: [Segreti di macOS](#segreti) e [Segreti di Chrome](#segreti-1). GitHub rifiuta il workflow se il file non ne passa uno; se invece il segreto è passato ma non esiste, arriva vuoto e lo trovano i controlli.
 
 ### Controlli prima del tag
 
