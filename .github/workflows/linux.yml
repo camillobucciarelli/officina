@@ -78,11 +78,6 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: .officina
           persist-credentials: false
-      # Con `solo-beta` anche una release si scarica dalla pagina beta: l'app deve cercare gli aggiornamenti lì.
-      - name: Versione, numero di build e canale dal tag
-        run: |
-          .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
-          [ "$SOLO_BETA" = false ] || echo CHANNEL=beta >> "$GITHUB_ENV"
       # Gli stessi pacchetti, con gli stessi tentativi, della Build nativa del Gate PR: si leggono da lì, unica fonte.
       - name: Dipendenze di build Linux
         run: .officina/script/release/linux_packages.sh
@@ -91,6 +86,12 @@ jobs:
         with:
           channel: stable
           flutter-version-file: .fvmrc
+      # Dopo flutter-action, che prenderebbe CHANNEL dall'ambiente come canale di Flutter.
+      # Con `solo-beta` anche una release si scarica dalla pagina beta: l'app deve cercare gli aggiornamenti lì.
+      - name: Versione, numero di build e canale dal tag
+        run: |
+          .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
+          [ "$SOLO_BETA" = false ] || echo CHANNEL=beta >> "$GITHUB_ENV"
       - name: Build, tar.gz e version.json
         env:
           APP: ${{ inputs.app }}

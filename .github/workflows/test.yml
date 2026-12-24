@@ -77,7 +77,6 @@ jobs:
         with:
           path: .officina
           persist-credentials: false
-      - run: .officina/script/release/tag.sh v1.7.0+1007001 >> "$GITHUB_ENV"
       - if: matrix.p == 'linux'
         run: .officina/script/release/linux_packages.sh
       - if: matrix.p == 'windows'
@@ -86,11 +85,13 @@ jobs:
         with:
           channel: stable
           flutter-version-file: .fvmrc
+      - run: .officina/script/release/tag.sh v1.7.0+1007001 >> "$GITHUB_ENV"
       - env:
           APP: Postino
           SITE_URL: https://prova.example
           ENV_DART_DEFINE: '{"GOOGLE_CLIENT_ID":"finto"}'
         run: |
+          # shellcheck disable=SC2016
           printf '#!/bin/bash\nmkdir -p "$2/desktop"; echo "$1 $VERSION $BUILD $CHANNEL" > "$2/desktop/extra.txt"\n' > tool/ci/release_extra.sh
           chmod +x tool/ci/release_extra.sh
           .officina/script/release/desktop_build.sh "${{ matrix.p }}" "$RUNNER_TEMP/release"
