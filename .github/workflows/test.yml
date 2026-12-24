@@ -19,11 +19,14 @@ jobs:
       - name: Test degli script di release
         run: |
           test=( # uno per riga: due PR che ne aggiungono uno vanno meno in conflitto
+            android_build
+            android_firma
             chrome_upload
             controlli
             desktop_build
             github_release
             linux_packages
+            play_upload
             pubblica
             pubblica_sito
             tag
