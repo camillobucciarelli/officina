@@ -39,6 +39,7 @@ jobs:
       contents: read
     steps:
       # Un segreto non passato o non creato arriva vuoto, senza errore. Qui entrano solo true o false, mai i valori.
+      # APP_STORE_CONNECT_* sono segreti di repo, non dell'environment: la stessa chiave notarizza la versione macOS.
       - name: Tag valido e segreti presenti
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
@@ -104,6 +105,8 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: .officina
           persist-credentials: false
+      - name: Versione e numero di build dal tag
+        run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ios-build
@@ -116,6 +119,7 @@ jobs:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
         run: |
           archivio=$(.officina/script/release/ricevi.sh "$RUNNER_TEMP/build/archivio.tar.gz" "$RUNNER_TEMP/archivio" Runner.xcarchive)
+          .officina/script/release/bundle_check.sh "$archivio"/Products/Applications/*.app
           ipa=$(.officina/script/release/ios_export.sh "$archivio" "$RUNNER_TEMP/ipa")
           .officina/script/release/ios_ipa_check.sh "$archivio" "$ipa"
       - name: Carica su App Store Connect

@@ -4,18 +4,18 @@ set -euo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/bin" "$tmp/release"
-cp "$(dirname "$0")/ios_build.sh" "$tmp/release/"
+cp "$(dirname "$0")"/{ios_build,bundle_check}.sh "$tmp/release/"
 printf '#!/bin/bash\necho "$*" > firma.args\n' > "$tmp/release/firma_adhoc.sh"
 cat > "$tmp/bin/crea" <<'FINTO'
 #!/bin/bash
-bundle() { # <cartella> <build>
+bundle() { # <cartella> <build> <identificatore>
   mkdir -p "$1"
-  printf '<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>1.2.3</string><key>CFBundleVersion</key><string>%s</string>%s</dict></plist>' \
-    "$2" "${CIFRATURA-<key>ITSAppUsesNonExemptEncryption</key><false/>}" > "$1/Info.plist"
+  printf '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>%s</string><key>CFBundleShortVersionString</key><string>1.2.3</string><key>CFBundleVersion</key><string>%s</string>%s</dict></plist>' \
+    "$3" "$2" "${CIFRATURA-<key>ITSAppUsesNonExemptEncryption</key><false/>}" > "$1/Info.plist"
 }
 app=build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app
-bundle "$app" "${FALSA_BUILD:-45}"
-bundle "$app/PlugIns/Est.appex" "${FALSA_ESTENSIONE:-45}"
+bundle "$app" "${FALSA_BUILD:-45}" test.prova
+bundle "$app/PlugIns/Est.appex" "${FALSA_ESTENSIONE:-45}" test.prova.est
 FINTO
 cat > "$tmp/bin/flutter" <<'FINTO'
 #!/bin/bash

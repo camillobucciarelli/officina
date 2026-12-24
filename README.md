@@ -365,7 +365,7 @@ Chiavi R2 e regole sono quelle di [Pubblicazione](#pubblicazione-pubblicash), co
 - App Flutter: `.fvmrc` alla radice. Il comando è `flutter build macos --release --build-number=N`, con `--flavor store` per lo store, `ENV_DART_DEFINE` passato come `--dart-define-from-file` e le costanti `APP_VERSION`, `APP_BUILD` e `APP_CHANNEL` (`beta` o `release`). Xcode non firma: la firma ad hoc con gli entitlement del progetto arriva dopo (`firma_adhoc.sh`), quindi non servono modifiche al progetto né profili per compilare.
 - `tool/ci/release.sh` (facoltativo, eseguibile) sostituisce quel comando. Riceve `macos site` o `macos store` e, come variabili, `VERSION`, `BUILD`, `CHANNEL` ed `ENV_DART_DEFINE`. Deve lasciare una sola `.app` in `build/macos/Build/Products/Release/` (`site`) o `Release-store/` (`store`), con versione e build del tag, firmata ad hoc con i suoi entitlement.
 - `tool/ci/release_extra.sh` (facoltativo, eseguibile) prepara pacchetti `.pkg` da distribuire accanto al DMG. Riceve `macos <cartella>` e, come variabili, `VERSION`, `BUILD`, `CHANNEL` e `PUBLIC`. Per ogni pacchetto lascia `<cartella>/<nome>.pkg/<identificatore del pacchetto>/`, una cartella con ciò che va installato a partire da `/`; gli eseguibili sono firmati ad hoc con i loro entitlement. Non riceve certificati: officina firma gli eseguibili, crea il pacchetto con versione `X.Y.Z.N`, lo firma e lo notarizza.
-- Un'app può avere una sola estensione (`.appex`), con la stessa versione dell'app, un profilo suo e il gruppo di portachiavi dell'app: `$(AppIdentifierPrefix)<identificatore dell'app>`. Nessuno dei due bundle può chiederne altri.
+- Un'app può avere una sola estensione (`.appex`), con la stessa versione dell'app, un identificatore che comincia con quello dell'app, un profilo suo e il gruppo di portachiavi dell'app: `$(AppIdentifierPrefix)<identificatore dell'app>`. Nessuno dei due bundle può chiederne altri.
 - `Info.plist` di `site`: `SUFeedURL` uguale a `https://<dominio del bucket>/macos/appcast.xml` (nella beta il workflow lo sposta su `macos/beta-latest/`), `SUPublicEDKey` e `SURequireSignedFeed`.
 - `store`: App Sandbox, `LSApplicationCategoryType` e `ITSAppUsesNonExemptEncryption` a `false`.
 - Un bucket R2 per app.
@@ -456,7 +456,7 @@ jobs:
 
 - `.fvmrc` alla radice, schema `Runner`. Il comando è `flutter build ipa --release --no-codesign --build-number=N`, con le stesse costanti di macOS.
 - `tool/ci/release.sh` (facoltativo) sostituisce quel comando. Riceve `ios store` e le variabili di macOS più `APPLE_TEAM_ID`; lascia `build/ios/archive/Runner.xcarchive` con l'app firmata ad hoc con i suoi entitlement.
-- `ITSAppUsesNonExemptEncryption` a `false`; le estensioni hanno la stessa versione dell'app.
+- `ITSAppUsesNonExemptEncryption` a `false`; le estensioni hanno la stessa versione dell'app e un identificatore che comincia con il suo.
 - Gli identificatori dell'app e delle estensioni, con le loro capability, esistono già nel portale Apple.
 
 ### Chiamata

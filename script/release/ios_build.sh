@@ -34,12 +34,6 @@ app=(build/ios/archive/Runner.xcarchive/Products/Applications/*.app)
 app=${app[0]}
 [ -f tool/ci/release.sh ] || "$(dirname "$0")/firma_adhoc.sh" ios Runner Release "$app"
 
-valore() { /usr/libexec/PlistBuddy -c "Print :$1" "$2/Info.plist" 2> /dev/null || true; }
-# Anche le estensioni: App Store Connect le vuole con la versione dell'app.
-while IFS= read -r bundle; do
-  [ "$(valore CFBundleShortVersionString "$bundle")" = "$VERSION" ] ||
-    errore "CFBundleShortVersionString di ${bundle##*/} non è $VERSION."
-  [ "$(valore CFBundleVersion "$bundle")" = "$BUILD" ] || errore "CFBundleVersion di ${bundle##*/} non è $BUILD."
-done < <(echo "$app"; find "$app" -name '*.appex' -prune)
+"$(dirname "$0")/bundle_check.sh" "$app"
 # Senza, la build resta ferma su App Store Connect in attesa di una risposta a mano.
-[ "$(valore ITSAppUsesNonExemptEncryption "$app")" = false ] || errore "ITSAppUsesNonExemptEncryption non è false."
+[ "$(/usr/libexec/PlistBuddy -c 'Print :ITSAppUsesNonExemptEncryption' "$app/Info.plist" 2> /dev/null)" = false ] || errore "ITSAppUsesNonExemptEncryption non è false."
