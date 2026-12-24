@@ -245,3 +245,61 @@ jobs:
 - Se il DMG con la versione è già su R2, rilanciare `site` non serve: la nuova build ha byte diversi e `pubblica` si ferma. Serve una nuova release, con un nuovo tag.
 - App Store Connect rifiuta un numero di build già caricato: se `store` fallisce per questo, il caricamento precedente era riuscito.
 - "Re-run all jobs" crea un nuovo tag (vedi [Versione](#versione-versioneyml)).
+
+## Chrome (`chrome.yml`)
+
+`.github/workflows/chrome.yml` pubblica l'estensione Chrome dal tag creato da `versione`, unico input. Il solo job, `store`, costruisce lo zip con l'hook dell'app, lo carica sul Chrome Web Store (API v2) e lo manda in revisione; dopo l'approvazione la versione esce da sola.
+
+L'API v2 non permette di scegliere il pubblico: `publishTarget=trustedTesters` esiste solo nella v1, [che chiude il 30 giugno 2027](https://developer.chrome.com/docs/webstore/api/migration), e vale sempre la visibilità salvata nella dashboard. Ogni app ha quindi due elementi sullo store:
+
+| Canale | Elemento | Visibilità |
+| --- | --- | --- |
+| `beta` | `CHROME_WEB_STORE_BETA_EXTENSION_ID` | privata: solo i tester |
+| `release` | `CHROME_WEB_STORE_EXTENSION_ID` | pubblica |
+
+Prima di caricare, il job controlla che la visibilità pubblicata sia quella del canale e, se non lo è, si ferma. Una release non aggiorna l'elemento beta.
+
+### Contratto dell'app
+
+- `tool/ci/release.sh` (eseguibile) riceve `chrome` e, come variabili, `VERSION`, `BUILD` e `CHANNEL`. Gira su `ubuntu-latest`, senza segreti.
+- Deve lasciare un solo zip in `build/chrome/`, con `manifest.json` alla radice e `version` uguale a `X.Y.Z.N`. Chrome accetta parti fino a 65535.
+- I due elementi hanno ID diversi: se l'estensione parla con un programma nativo, `allowed_origins` deve contenerli entrambi.
+- I due elementi si creano a mano nella dashboard, con lo stesso editore, e la prima versione si pubblica da lì: l'API non può farlo. Lo stesso vale dopo ogni cambio di visibilità.
+
+### Segreti
+
+Tutti nell'environment `chrome-web-store`, da creare prima della prima release; il chiamante li passa comunque per nome.
+
+| Segreto | Contenuto |
+| --- | --- |
+| `CHROME_WEB_STORE_CLIENT_ID`, `CHROME_WEB_STORE_CLIENT_SECRET` | client OAuth di Google Cloud |
+| `CHROME_WEB_STORE_REFRESH_TOKEN` | refresh token con lo scope `chromewebstore` |
+| `CHROME_WEB_STORE_PUBLISHER_ID` | ID dell'editore, dalla dashboard |
+| `CHROME_WEB_STORE_EXTENSION_ID` | ID dell'elemento pubblico |
+| `CHROME_WEB_STORE_BETA_EXTENSION_ID` | ID dell'elemento privato |
+
+### Esempio di chiamata
+
+```yaml
+  chrome:
+    needs: versione
+    permissions:
+      contents: read
+    uses: camillobucciarelli/officina/.github/workflows/chrome.yml@<sha>
+    with:
+      tag: ${{ needs.versione.outputs.tag }}
+    secrets:
+      CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
+      CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
+      CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
+      CHROME_WEB_STORE_PUBLISHER_ID: ${{ secrets.CHROME_WEB_STORE_PUBLISHER_ID }}
+      CHROME_WEB_STORE_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_EXTENSION_ID }}
+      CHROME_WEB_STORE_BETA_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_BETA_EXTENSION_ID }}
+```
+
+### Riprendere una release fallita
+
+- "Re-run failed jobs" è sicuro: se la versione è già in revisione o pubblicata il job finisce verde senza ricaricarla; se è approvata ma non pubblicata, la pubblica.
+- Se un'altra versione è in revisione, o approvata e non pubblicata, il job si ferma prima di caricare: si attende l'esito, o la si annulla dalla dashboard, e si rilancia.
+- Una versione respinta non si rimanda: serve una correzione e un nuovo tag.
+- Il job verde vuol dire "inviata", non "approvata": l'esito della revisione arriva per email e nella dashboard.
