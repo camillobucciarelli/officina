@@ -1,0 +1,258 @@
+# Release Android di un'app a partire dal tag creato da versione.yml: APK firmato su R2 e GitHub Release (`site`,
+# `pubblica`) e AAB su Google Play (`store`). Contratto e esempio di chiamata: README.md.
+name: Android
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Il tag da pubblicare: vX.Y.Z+N o vX.Y.Z-beta+N.'
+        type: string
+        required: true
+      app:
+        description: "Il nome dell'app nei file: <App>-<versione>.apk."
+        type: string
+        required: true
+      site-url:
+        description: 'https://<dominio del bucket R2>, senza / finale.'
+        type: string
+        required: true
+      android-cert-sha256:
+        description: 'Impronta SHA-256 (pubblica) del certificato della chiave di upload.'
+        type: string
+        required: true
+    secrets:
+      ENV_DART_DEFINE:
+        required: false
+      ANDROID_KEYSTORE_BASE64:
+        required: true
+      ANDROID_KEYSTORE_PASSWORD:
+        required: true
+      ANDROID_KEY_ALIAS:
+        required: true
+      ANDROID_KEY_PASSWORD:
+        required: true
+      R2_ACCESS_KEY_ID:
+        required: true
+      R2_SECRET_ACCESS_KEY:
+        required: true
+      R2_ACCOUNT_ID:
+        required: true
+      R2_BUCKET:
+        required: true
+      # Valore nell'environment `play-store` dell'app: il chiamante lo passa comunque per nome.
+      PLAY_SERVICE_ACCOUNT_JSON_BASE64:
+        required: true
+
+permissions: {}
+
+env:
+  TAG: ${{ inputs.tag }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Il codice dell'app gira solo qui, senza la chiave di upload né i segreti di pubblicazione. Le due varianti insieme:
+  # condividono quasi tutta la compilazione, e se una non compila non esce nemmeno l'altra.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      # Un segreto non passato o non creato arriva vuoto, senza errore. Qui entrano solo true o false, mai i valori.
+      - name: Input validi e segreti presenti
+        env:
+          APP: ${{ inputs.app }}
+          SITE_URL: ${{ inputs.site-url }}
+          CERT: ${{ inputs.android-cert-sha256 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID != '' }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY != '' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID != '' }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET != '' }}
+        run: |
+          mancano=0
+          errore() { echo "::error::$1"; mancano=1; }
+          # Il controllo completo è in tag.sh, che però arriva solo dopo i checkout.
+          [[ $TAG =~ ^v[0-9.]+(-beta)?\+[0-9]+$ ]] || errore "Tag non valido"
+          [[ $APP =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || errore "Input app non adatto a un URL"
+          [[ $SITE_URL =~ ^https://[A-Za-z0-9./_-]*[A-Za-z0-9]$ ]] || errore "Input site-url non è https://<dominio>, senza / finale"
+          [[ ${CERT//:/} =~ ^[0-9A-Fa-f]{64}$ ]] || errore "Input android-cert-sha256 non è un'impronta SHA-256"
+          for nome in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD \
+            R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_ACCOUNT_ID R2_BUCKET; do
+            [ "${!nome}" = true ] || errore "Segreto $nome non impostato"
+          done
+          exit "$mancano"
+      # Il commit del tag, non quello del ramo: nel frattempo il ramo può essere andato avanti.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      # Gli script di officina, allo stesso commit di questo workflow. Dopo l'app, il cui checkout pulisce la cartella.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .officina
+          persist-credentials: false
+      - name: Versione, numero di build e canale dal tag
+        run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
+      # Nessuna cache: qui passano le chiavi dell'app, e né l'SDK né Gradle devono venire da un altro workflow.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: hashFiles('pubspec.yaml') != ''
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version-file: .fvmrc
+      - name: Build
+        env:
+          ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
+        run: |
+          .officina/script/release/android_build.sh site "$RUNNER_TEMP/build"
+          .officina/script/release/android_build.sh store "$RUNNER_TEMP/build"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-build
+          path: ${{ runner.temp }}/build/
+          if-no-files-found: error
+          overwrite: true # se si rilancia `build`
+          retention-days: 1 # file non firmati per la distribuzione: servono solo a `firma`
+
+  # Macchina nuova, solo script di officina: dell'app arrivano due file, che qui si firmano e non si eseguono.
+  firma:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .officina
+          persist-credentials: false
+      - name: Versione, numero di build e canale dal tag
+        run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-build
+          path: build
+      - name: Firma con la chiave di upload
+        env:
+          APP: ${{ inputs.app }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir site store
+          .officina/script/release/android_firma.sh build/site.apk "site/$APP-$PUBLIC.apk"
+          .officina/script/release/android_firma.sh build/store.aab "store/$APP-$PUBLIC.aab"
+      - name: Verifica firma, certificato e versione
+        env:
+          APP: ${{ inputs.app }}
+          CERT: ${{ inputs.android-cert-sha256 }}
+        run: |
+          .officina/script/release/android_verifica.sh "site/$APP-$PUBLIC.apk" "$CERT"
+          .officina/script/release/android_verifica.sh "store/$APP-$PUBLIC.aab" "$CERT"
+      - name: version.json
+        env:
+          APP: ${{ inputs.app }}
+          SITE_URL: ${{ inputs.site-url }}
+        run: |
+          printf '{"version":"%s","build":%s,"url":"%s"}\n' "$VERSION" "$BUILD" \
+            "$SITE_URL/android/$PUBLIC/$APP-$PUBLIC.apk" > site/version.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-site
+          path: site/
+          if-no-files-found: error
+          overwrite: true # se si rilancia `firma`
+          retention-days: 30 # quanto GitHub permette di rilanciare `pubblica`
+      # Serve anche a mano: il primo AAB di un'app si carica dalla Play Console.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-store
+          path: store/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  # Separato da `firma`: se fallisce si rilancia da solo, con gli stessi byte.
+  pubblica:
+    needs: firma
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # GitHub Release
+    # Una alla volta, fra tutte le piattaforme e le release del repo (README.md, «Pubblicazione»).
+    concurrency:
+      group: officina-pubblica
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .officina
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-site
+          path: release
+      - name: R2 e GitHub Release
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: .officina/script/release/pubblica.sh android release
+
+  # Indipendente da `pubblica`: ognuno dei due può fallire e ripartire da solo.
+  store:
+    needs: firma
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: play-store
+    permissions:
+      contents: read
+    # Uno alla volta: il commit di un edit annulla gli altri edit aperti della stessa app.
+    concurrency:
+      group: officina-play-store
+      queue: max
+    steps:
+      # Il segreto sta nell'environment: prima di questo job non è leggibile.
+      - name: Segreto presente
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON_BASE64: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON_BASE64 != '' }}
+        run: |
+          [ "$PLAY_SERVICE_ACCOUNT_JSON_BASE64" = true ] ||
+            { echo "::error::Segreto PLAY_SERVICE_ACCOUNT_JSON_BASE64 non impostato"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .officina
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-store
+          path: release
+      - name: Carica su Google Play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON_BASE64: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON_BASE64 }}
+          GOOGLE_PLAY_TRACK: ${{ vars.GOOGLE_PLAY_TRACK }}
+          GOOGLE_PLAY_RELEASE_STATUS: ${{ vars.GOOGLE_PLAY_RELEASE_STATUS }}
+        run: .officina/script/release/play_upload.sh release/*.aab

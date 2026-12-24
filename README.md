@@ -329,3 +329,59 @@ jobs:
 - Se il DMG con la versione è già su R2, rilanciare `site` non serve: la nuova build ha byte diversi e `pubblica` si ferma. Serve una nuova release, con un nuovo tag.
 - App Store Connect rifiuta un numero di build già caricato: se `store` fallisce per questo, il caricamento precedente era riuscito.
 - "Re-run all jobs" crea un nuovo tag (vedi [Versione](#versione-versioneyml)).
+
+## Android (`android.yml`)
+
+`.github/workflows/android.yml` pubblica l'app Android dal tag creato da `versione`. I job, tutti su `ubuntu-latest`:
+
+- `build`: compila le due varianti, l'APK `site` e l'AAB `store`. È l'unico job in cui gira codice dell'app e non riceve la chiave di upload né i segreti di pubblicazione.
+- `firma`: su una macchina nuova, firma i due file con la chiave di upload (`apksigner` per l'APK, `jarsigner` per l'AAB) e controlla certificato, `versionCode` (N del tag), `versionName` e che non siano build di debug.
+- `pubblica`: carica l'APK su R2 e nella GitHub Release, con le regole di [Pubblicazione](#pubblicazione-pubblicash).
+- `store`: carica l'AAB su Google Play. È indipendente da `pubblica`.
+
+### Input
+
+- `tag`
+- `app`: il nome nei file, per esempio `Postino` per `Postino-1.7.1.1007001.apk`.
+- `site-url`: `https://<dominio del bucket>`, senza `/` finale.
+- `android-cert-sha256`: impronta SHA-256 del certificato della chiave di upload, con o senza `:`. È pubblica: `keytool -printcert -jarfile <apk o aab già pubblicato>`, o la Play Console.
+
+### Contratto dell'app
+
+- `.fvmrc` alla radice e due flavor, `site` e `store`, con lo stesso `applicationId`. I comandi sono `flutter build apk --release --flavor site` e `flutter build appbundle --release --flavor store`, con `--build-number=N`, `ENV_DART_DEFINE` passato come `--dart-define-from-file` e le costanti `APP_VERSION`, `APP_BUILD` e `APP_CHANNEL`.
+- **Gradle non conosce la chiave di upload.** `android/app/build.gradle.kts` firma la release con la chiave di debug, come il modello di Flutter; `firma` la sostituisce. Niente `key.properties`, variabili `ANDROID_*` o plugin che carica su Play nella build di release:
+
+  ```kotlin
+  buildTypes {
+      release {
+          signingConfig = signingConfigs.getByName("debug")
+      }
+  }
+  flavorDimensions += "distribution"
+  productFlavors {
+      create("site") { dimension = "distribution" }
+      create("store") { dimension = "distribution" }
+  }
+  ```
+
+  `versionCode` e `versionName` restano `flutter.versionCode` e `flutter.versionName`.
+- `tool/ci/release.sh` (facoltativo, eseguibile) sostituisce il comando di Flutter. Riceve `android site` o `android store` e, come variabili, `VERSION`, `BUILD`, `CHANNEL` ed `ENV_DART_DEFINE`. Deve lasciare `build/app/outputs/flutter-apk/app-site-release.apk` o `build/app/outputs/bundle/storeRelease/app-store-release.aab`.
+
+### Segreti e variabili
+
+| Nome | Dove |
+| --- | --- |
+| `ENV_DART_DEFINE` (facoltativo): JSON o `.env` | segreto di repo |
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`: la chiave di upload | segreti di repo |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`, `R2_BUCKET` | segreti di repo |
+| `PLAY_SERVICE_ACCOUNT_JSON_BASE64`: chiave JSON dell'account di servizio | segreto dell'environment `play-store` |
+| `GOOGLE_PLAY_TRACK`: predefinito `internal`; `production` è rifiutato, si promuove dalla Play Console | variabile di repo |
+| `GOOGLE_PLAY_RELEASE_STATUS`: `completed` (predefinito) o `draft`, in maiuscolo o minuscolo | variabile di repo |
+
+Il chiamante concede `contents: write` e passa per nome tutti i segreti, anche quello dell'environment. Le variabili sono quelle del suo repo.
+
+### Google Play
+
+- Il primo AAB di un'app si carica a mano dalla Play Console: è nell'artefatto `android-store` della run.
+- Finché l'app è in bozza nella Play Console, Play accetta solo release `draft`: lo script lo rileva e lascia una bozza da pubblicare a mano, con un avviso.
+- `store` si può rilanciare: se il `versionCode` è già in un track non cambia nulla, se è più basso di quello del track si ferma con un avviso. Con "Re-run failed jobs" l'AAB è lo stesso; se si rilancia `build` i byte cambiano, e se quel `versionCode` è già su Play o su R2 serve un nuovo tag.
