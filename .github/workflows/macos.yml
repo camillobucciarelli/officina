@@ -1,5 +1,5 @@
 # Release macOS di un'app a partire dal tag creato da versione.yml: DMG notarizzato con Sparkle su R2 e GitHub Release
-# (`site`, `pubblica`) e pkg del Mac App Store su App Store Connect (`store`). Contratto e esempio di chiamata: README.md.
+# (`site`, `pubblica`) e pkg del Mac App Store su App Store Connect (`store`). Contratto: README.md.
 name: macOS
 
 on:
