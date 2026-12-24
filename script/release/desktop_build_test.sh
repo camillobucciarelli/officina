@@ -20,7 +20,7 @@ echo "$*" > flutter.args
 for a in "$@"; do case $a in --dart-define-from-file=*) cp "${a#*=}" definizioni ;; esac; done
 case "$2" in windows) b=build/windows/x64/runner/Release e=prova_app.exe ;; linux) b=build/linux/x64/release/bundle e=prova_app ;; esac
 mkdir -p "$b/data/flutter_assets"
-echo app > "$b/$e"
+echo '#!/bin/bash' > "$b/$e" # Git Bash riconosce gli eseguibili dal contenuto
 chmod +x "$b/$e"
 echo "{\"version\":\"1.2.3\",\"build_number\":\"${FALSA_BUILD:-45}\"}" > "$b/data/flutter_assets/version.json"
 FINTO
