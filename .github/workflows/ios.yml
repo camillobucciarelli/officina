@@ -1,0 +1,126 @@
+# Release iOS di un'app a partire dal tag creato da versione.yml: archivio (`build`), IPA firmato da Apple e caricato su App
+# Store Connect (`store`). Contratto e esempio di chiamata: README.md.
+name: iOS
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Il tag da pubblicare: vX.Y.Z+N o vX.Y.Z-beta+N.'
+        type: string
+        required: true
+    secrets:
+      ENV_DART_DEFINE:
+        required: false
+      APPLE_TEAM_ID:
+        required: true
+      APP_STORE_CONNECT_API_KEY_BASE64:
+        required: true
+      APP_STORE_CONNECT_KEY_ID:
+        required: true
+      APP_STORE_CONNECT_ISSUER_ID:
+        required: true
+
+permissions: {}
+
+env:
+  TAG: ${{ inputs.tag }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # L'unico job che esegue codice dell'app: non riceve la chiave di App Store Connect.
+  build:
+    runs-on: macos-26 # immagine fissa, come in pr.yml: `macos-latest` cambia da solo
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      # Un segreto non passato o non creato arriva vuoto, senza errore. Qui entrano solo true o false, mai i valori.
+      - name: Tag valido e segreti presenti
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 != '' }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID != '' }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID != '' }}
+        run: |
+          # Il controllo completo è in tag.sh, che però arriva solo dopo i checkout.
+          [[ $TAG =~ ^v[0-9.]+(-beta)?\+[0-9]+$ ]] || { echo "::error::Tag non valido"; exit 1; }
+          mancano=0
+          for nome in APPLE_TEAM_ID APP_STORE_CONNECT_API_KEY_BASE64 APP_STORE_CONNECT_KEY_ID \
+            APP_STORE_CONNECT_ISSUER_ID; do
+            [ "${!nome}" = true ] || { echo "::error::Segreto $nome non impostato"; mancano=1; }
+          done
+          exit "$mancano"
+      # Il commit del tag, non quello del ramo: nel frattempo il ramo può essere andato avanti.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      # Gli script di officina, allo stesso commit di questo workflow. Dopo l'app, il cui checkout pulisce la cartella.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .officina
+          persist-credentials: false
+      # Nessuna cache: qui passano le chiavi dell'app, e l'SDK non deve venire da un altro workflow.
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version-file: .fvmrc
+      # Dopo flutter-action, che leggerebbe CHANNEL dall'ambiente come canale di Flutter.
+      - name: Versione, numero di build e canale dal tag
+        run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
+      - name: Archivio
+        env:
+          ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: .officina/script/release/ios_build.sh
+      # In un tar: upload-artifact perde i permessi dentro la .app.
+      - name: Consegna l'archivio
+        run: tar -czf "$RUNNER_TEMP/archivio.tar.gz" -C build/ios/archive Runner.xcarchive
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-build
+          path: ${{ runner.temp }}/archivio.tar.gz
+          if-no-files-found: error
+          overwrite: true # se si rilancia `build`
+
+  # Su una macchina nuova, con i soli script di officina. Se fallisce si rilancia da solo, senza ricompilare.
+  store:
+    needs: build
+    runs-on: macos-26 # immagine fissa, come in pr.yml: `macos-latest` cambia da solo
+    timeout-minutes: 60
+    environment: app-store
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .officina
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-build
+          path: ${{ runner.temp }}/build
+      - name: IPA firmato da Apple
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          archivio=$(.officina/script/release/ricevi.sh "$RUNNER_TEMP/build/archivio.tar.gz" "$RUNNER_TEMP/archivio" Runner.xcarchive)
+          ipa=$(.officina/script/release/ios_export.sh "$archivio" "$RUNNER_TEMP/ipa")
+          .officina/script/release/ios_ipa_check.sh "$archivio" "$ipa"
+      - name: Carica su App Store Connect
+        env:
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: .officina/script/release/testflight_upload.sh "$RUNNER_TEMP"/ipa/*.ipa ios

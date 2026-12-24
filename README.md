@@ -394,3 +394,39 @@ jobs:
 - Se il DMG con la versione è già su R2, rilanciare `site` non serve: la nuova firma dà byte diversi e `pubblica` si ferma. Serve una nuova release, con un nuovo tag.
 - App Store Connect rifiuta un numero di build già caricato: se `store` fallisce per questo, il caricamento precedente era riuscito.
 - "Re-run all jobs" crea un nuovo tag (vedi [Versione](#versione-versioneyml)).
+
+## iOS (`ios.yml`)
+
+`.github/workflows/ios.yml` carica l'app su App Store Connect (TestFlight) dal tag creato da `versione`, unico input. I job, su runner hosted `macos-26`:
+
+- `build`: compila l'archivio senza firma e lo firma ad hoc con gli entitlement del progetto. È l'unico che esegue codice dell'app e non riceve la chiave di App Store Connect.
+- `store`: su una macchina nuova esporta l'IPA, controlla che contenga tutti gli entitlement del progetto e lo carica. Certificato e profili li crea e li gestisce Apple con la chiave API: nessun certificato nei segreti.
+
+### Contratto dell'app iOS
+
+- `.fvmrc` alla radice, schema `Runner`. Il comando è `flutter build ipa --release --no-codesign --build-number=N`, con le stesse costanti di macOS.
+- `tool/ci/release.sh` (facoltativo) sostituisce quel comando. Riceve `ios store` e le variabili di macOS più `APPLE_TEAM_ID`; lascia `build/ios/archive/Runner.xcarchive` con l'app firmata ad hoc con i suoi entitlement.
+- `ITSAppUsesNonExemptEncryption` a `false`; le estensioni hanno la stessa versione dell'app.
+- Gli identificatori dell'app e delle estensioni, con le loro capability, esistono già nel portale Apple.
+
+### Chiamata
+
+Il chiamante concede `contents: read` e passa `ENV_DART_DEFINE` (facoltativo), `APPLE_TEAM_ID`, `APP_STORE_CONNECT_API_KEY_BASE64`, `APP_STORE_CONNECT_KEY_ID` e `APP_STORE_CONNECT_ISSUER_ID`, gli stessi segreti di [macOS](#segreti). La chiave API deve avere il ruolo App Manager o Admin.
+
+```yaml
+  ios:
+    needs: versione
+    permissions:
+      contents: read
+    uses: camillobucciarelli/officina/.github/workflows/ios.yml@<sha>
+    with:
+      tag: ${{ needs.versione.outputs.tag }}
+    secrets:
+      ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+```
+
+"Re-run failed jobs" su `store` riusa lo stesso archivio. App Store Connect rifiuta un numero di build già caricato: in quel caso il caricamento precedente era riuscito.
