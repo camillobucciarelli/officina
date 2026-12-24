@@ -99,6 +99,73 @@ jobs:
 
 Un workflow chiamato non può avere più permessi di quelli concessi dal chiamante: il chiamante deve concedere `contents: read`.
 
+## Release (`release.yml`)
+
+`.github/workflows/release.yml` è la release completa: ogni app chiama solo questo, con un file uguale per tutte. I job:
+
+- `controlli`: si ferma prima di creare il tag se qualcosa manca (vedi sotto).
+- `versione`: crea il tag ([Versione](#versione-versioneyml)).
+- `macos`: solo se è in `platforms` ([macOS](#macos-macosyml)).
+
+`platforms` accetta `macos`, `ios`, `android`, `windows`, `linux` e `chrome`. Oggi è collegata solo `macos`: con un'altra, o con un nome sconosciuto, la release si ferma prima del tag.
+
+### File dell'app
+
+`.github/workflows/release.yml` nel repo dell'app. Cambia solo la riga `platforms`; i segreti si elencano tutti, anche quelli che l'app non ha.
+
+```yaml
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [beta, release]
+        default: beta
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    permissions:
+      contents: write # tag e GitHub Release
+    uses: camillobucciarelli/officina/.github/workflows/release.yml@<sha> # vX.Y.Z
+    with:
+      channel: ${{ inputs.channel }}
+      platforms: macos # l'unica riga che cambia da un'app all'altra
+    secrets:
+      ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      MACOS_PROVISION_PROFILE_BASE64: ${{ secrets.MACOS_PROVISION_PROFILE_BASE64 }}
+      APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      # Valori nell'environment `app-store`.
+      MAS_CERTIFICATE_P12_BASE64: ${{ secrets.MAS_CERTIFICATE_P12_BASE64 }}
+      MAS_CERTIFICATE_PASSWORD: ${{ secrets.MAS_CERTIFICATE_PASSWORD }}
+      MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
+```
+
+Che cosa contiene ogni segreto e dove si crea: [Segreti di macOS](#segreti). GitHub rifiuta il workflow se il file non ne passa uno; se invece il segreto è passato ma non esiste, arriva vuoto e lo trovano i controlli.
+
+### Controlli prima del tag
+
+- L'avvio è dal ramo predefinito.
+- `platforms` contiene solo piattaforme collegate.
+- I segreti di repo delle piattaforme attive esistono.
+- Se l'app ha `.env.dart.define.example.json` alla radice, `ENV_DART_DEFINE` è un oggetto JSON con tutte le sue chiavi, non vuote e diverse dal valore d'esempio. Nel file di esempio vanno quindi solo segnaposto, mai un valore valido.
+
+I segreti di un environment non sono leggibili qui: li controlla, dopo il tag, il job che li usa. Se ne manca uno, crearlo e usare "Re-run failed jobs" (vedi [Riprendere una release fallita](#riprendere-una-release-fallita)).
+
 ## Versione (`versione.yml`)
 
 `.github/workflows/versione.yml` calcola il numero di build e crea il tag della release sul commit di avvio: `vX.Y.Z+N` (canale `release`) o `vX.Y.Z-beta+N` (canale `beta`). Non fa commit. L'output `tag` è il tag creato: i job successivi estraggono quello e prendono N da lì, non dal file di versione.
@@ -143,6 +210,29 @@ Se un job successivo fallisce, usare "Re-run failed jobs": riparte con lo stesso
 
 I job di release stanno nello stesso workflow: un tag creato con il token del workflow non avvia i workflow con `on: push: tags`.
 
+## Pubblicazione (`pubblica.sh`)
+
+`script/release/pubblica.sh <macos|android|windows|linux> <cartella>` è il passo unico con cui i workflow di piattaforma pubblicano: prima su R2, poi nella GitHub Release del tag. La cartella contiene i file da distribuire, `version.json` e, solo per macOS, `appcast.xml`.
+
+| Chiave R2 | Scritta da |
+| --- | --- |
+| `<piattaforma>/<versione>/<App>-<versione>.<ext>`, con `X.Y.Z.N` o `X.Y.Z-beta.N` | ogni release, una volta sola |
+| `<piattaforma>/beta-latest/<App>.<ext>` e `version.json` | beta e release |
+| `<piattaforma>/latest/<App>.<ext>` e `version.json` | solo release |
+
+- `version.json` è `{version, build, url}`; `url` punta al file con la versione.
+- Un file extra può avere un nome fisso, senza versione: resta uguale in tutte le chiavi e nella GitHub Release.
+- `latest` e `beta-latest` avanzano solo se X.Y.Z **e** N sono maggiori o uguali a quelli pubblicati. Un hotfix di una linea vecchia esce quindi con i suoi file e la sua GitHub Release, senza essere offerto a chi ha una versione più nuova; il job lo segnala con un avviso.
+- Si può rilanciare con gli stessi file dopo un errore a metà. Con byte diversi per un file già pubblicato si ferma.
+- Ogni job che lo chiama dichiara la stessa coda, perché tutte le piattaforme scrivono nella stessa GitHub Release. `queue: max` serve in **ogni** job: senza, GitHub annulla il job già in attesa quando ne arriva un altro.
+
+  ```yaml
+  concurrency:
+    group: officina-pubblica
+    queue: max
+  ```
+- Nel repo dell'app le release immutabili di GitHub restano disattivate: la prima piattaforma pubblica la release e le altre vi aggiungono i loro file.
+
 ## macOS (`macos.yml`)
 
 `.github/workflows/macos.yml` pubblica l'app macOS dal tag creato da `versione`, unico input. I job:
@@ -153,13 +243,7 @@ I job di release stanno nello stesso workflow: un tag creato con il token del wo
 
 `site` e `store` girano sul runner hosted `macos-26` (arm64), una macchina nuova per ogni job, con un keychain temporaneo eliminato alla fine del job. Il repo chiamante non deve registrare runner.
 
-| Chiave R2 | Scritta da |
-| --- | --- |
-| `macos/<versione>/<App>-<versione>.dmg`, con `X.Y.Z.N` o `X.Y.Z-beta.N` | ogni release, una volta sola |
-| `macos/beta-latest/<App>.dmg`, `version.json`, `appcast.xml` | beta e release |
-| `macos/latest/<App>.dmg`, `version.json` e `macos/appcast.xml` | solo release |
-
-`latest` e `beta-latest` avanzano solo se X.Y.Z **e** N sono maggiori o uguali a quelli pubblicati. Un hotfix di una linea vecchia esce quindi con il suo DMG e la sua GitHub Release, senza essere offerto a chi ha una versione più nuova; il job lo segnala con un avviso.
+Chiavi R2 e regole sono quelle di [Pubblicazione](#pubblicazione-pubblicash), con il DMG come file. In più c'è l'appcast di Sparkle: `macos/appcast.xml` accanto agli alias `latest`, `macos/beta-latest/appcast.xml` accanto a `beta-latest`.
 
 ### Contratto dell'app
 
