@@ -17,7 +17,8 @@ fuori=${2:?uso: ios_export.sh <xcarchive> <cartella da creare>}
 
 tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ios-export.XXXXXX")
 # Un job annullato riceve SIGTERM, che salta un trap solo su EXIT: la chiave non deve sopravvivergli.
-trap 'rm -rf "$tmp"' EXIT
+finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+trap 'esito=$?; rm -rf "$tmp"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
 trap 'exit 1' HUP INT TERM
 (umask 077 && printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | base64 -d > "$tmp/AuthKey.p8")
 cat > "$tmp/opzioni.plist" <<PLIST
@@ -39,3 +40,4 @@ xcodebuild -exportArchive -archivePath "$archivio" -exportOptionsPlist "$tmp/opz
 ipa=("$fuori"/*.ipa)
 [ "${#ipa[@]}" -eq 1 ] && [ -f "${ipa[0]}" ] || errore "Serve un solo IPA: ${ipa[*]}"
 printf '%s\n' "${ipa[0]}"
+finito=1

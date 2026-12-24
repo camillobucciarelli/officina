@@ -13,7 +13,8 @@ errore() {
 archivio=${1:?uso: ios_ipa_check.sh <xcarchive> <ipa>}
 ipa=${2:?uso: ios_ipa_check.sh <xcarchive> <ipa>}
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+trap 'esito=$?; rm -rf "$tmp"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
 ditto -x -k "$ipa" "$tmp/ipa"
 attesa=("$archivio"/Products/Applications/*.app)
 firmata=("$tmp"/ipa/Payload/*.app)
@@ -46,3 +47,4 @@ while IFS= read -r relativo; do
   jq -e '."get-task-allow" != true' "$tmp/firmati.json" > /dev/null || errore "$nome è firmato per lo sviluppo."
 done < <(echo; cd "${attesa[0]}" && find . -name '*.appex' -prune | sed 's/^\.//')
 echo "ios_ipa_check.sh ok"
+finito=1

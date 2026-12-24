@@ -19,7 +19,8 @@ else
   if [ -n "${ENV_DART_DEFINE:-}" ]; then
     # Leggibile solo dal proprietario (mktemp); in RUNNER_TEMP, che il runner svuota anche se il job viene ucciso.
     definizioni=$(mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/dart-define.XXXXXX")
-    trap 'rm -f "$definizioni"' EXIT
+    finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+    trap 'esito=$?; rm -f "$definizioni"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
     printf '%s\n' "$ENV_DART_DEFINE" > "$definizioni"
     opzioni+=(--dart-define-from-file="$definizioni")
   else
@@ -37,3 +38,4 @@ app=${app[0]}
 "$(dirname "$0")/bundle_check.sh" "$app"
 # Senza, la build resta ferma su App Store Connect in attesa di una risposta a mano.
 [ "$(/usr/libexec/PlistBuddy -c 'Print :ITSAppUsesNonExemptEncryption' "$app/Info.plist" 2> /dev/null)" = false ] || errore "ITSAppUsesNonExemptEncryption non è false."
+finito=1
