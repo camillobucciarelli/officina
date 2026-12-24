@@ -34,9 +34,48 @@ defaults:
     shell: bash
 
 jobs:
-  store:
+  # Il codice dell'app gira solo qui, senza environment né segreti: non può toccare la macchina che pubblica.
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      # Il commit del tag, non quello del ramo: nel frattempo il ramo può essere andato avanti.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      # Gli script di officina, allo stesso commit di questo workflow. Dopo l'app, il cui checkout pulisce la cartella.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .officina
+          persist-credentials: false
+      - name: Versione, numero di build e canale dal tag
+        run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          tool/ci/release.sh chrome
+          shopt -s nullglob
+          zip=(build/chrome/*.zip)
+          [ "${#zip[@]}" -eq 1 ] || { echo "::error::Serve un solo zip in build/chrome, trovati ${#zip[@]}"; exit 1; }
+          mkdir "$RUNNER_TEMP/release"
+          cp "${zip[0]}" "$RUNNER_TEMP/release/estensione.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chrome-store
+          path: ${{ runner.temp }}/release/estensione.zip
+          if-no-files-found: error
+          overwrite: true # se si rilancia `build`
+          retention-days: 30 # quanto GitHub permette di rilanciare `store`
+
+  # Macchina nuova, solo script di officina: dell'app arriva lo zip, che qui si legge e non si esegue.
+  store:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: chrome-web-store
     permissions:
       contents: read
@@ -63,12 +102,7 @@ jobs:
             [ "${!nome}" = true ] || { echo "::error::Segreto $nome non impostato"; mancano=1; }
           done
           exit "$mancano"
-      # Il commit del tag, non quello del ramo: nel frattempo il ramo può essere andato avanti.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ inputs.tag }}
-          persist-credentials: false
-      # Gli script di officina, allo stesso commit di questo workflow. Dopo l'app, il cui checkout pulisce la cartella.
+      # Gli script di officina, allo stesso commit di questo workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -77,8 +111,10 @@ jobs:
           persist-credentials: false
       - name: Versione, numero di build e canale dal tag
         run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
-      - name: Build
-        run: tool/ci/release.sh chrome
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chrome-store
+          path: release
       # I due ID restano distinti fino a qui: un ripiego dall'uno all'altro manderebbe una beta a tutti.
       - name: Carica sul Chrome Web Store
         env:
@@ -90,4 +126,4 @@ jobs:
           CHROME_WEB_STORE_BETA_EXTENSION_ID: ${{ secrets.CHROME_WEB_STORE_BETA_EXTENSION_ID }}
         run: |
           [ "$CHANNEL" != beta ] || export CHROME_WEB_STORE_EXTENSION_ID="$CHROME_WEB_STORE_BETA_EXTENSION_ID"
-          .officina/script/release/chrome_upload.sh build/chrome/*.zip
+          .officina/script/release/chrome_upload.sh release/estensione.zip

@@ -248,7 +248,10 @@ jobs:
 
 ## Chrome (`chrome.yml`)
 
-`.github/workflows/chrome.yml` pubblica l'estensione Chrome dal tag creato da `versione`, unico input. Il solo job, `store`, costruisce lo zip con l'hook dell'app, lo carica sul Chrome Web Store (API v2) e lo manda in revisione; dopo l'approvazione la versione esce da sola.
+`.github/workflows/chrome.yml` pubblica l'estensione Chrome dal tag creato da `versione`, unico input. I job:
+
+- `build`: costruisce lo zip con l'hook dell'app, senza environment né segreti.
+- `store`: su una macchina nuova, senza eseguire codice dell'app, controlla che la versione dello zip sia quella del tag, lo carica sul Chrome Web Store (API v2) e lo manda in revisione. Dopo l'approvazione la versione esce da sola.
 
 L'API v2 non permette di scegliere il pubblico: `publishTarget=trustedTesters` esiste solo nella v1, [che chiude il 30 giugno 2027](https://developer.chrome.com/docs/webstore/api/migration), e vale sempre la visibilità salvata nella dashboard. Ogni app ha quindi due elementi sullo store:
 
@@ -257,7 +260,7 @@ L'API v2 non permette di scegliere il pubblico: `publishTarget=trustedTesters` e
 | `beta` | `CHROME_WEB_STORE_BETA_EXTENSION_ID` | privata: solo i tester |
 | `release` | `CHROME_WEB_STORE_EXTENSION_ID` | pubblica |
 
-Prima di caricare, il job controlla che la visibilità pubblicata sia quella del canale e, se non lo è, si ferma. Una release non aggiorna l'elemento beta.
+Prima di caricare, `store` controlla che la visibilità pubblicata sia quella del canale e, se non lo è, si ferma. Una release non aggiorna l'elemento beta.
 
 ### Contratto dell'app
 
@@ -299,7 +302,7 @@ Tutti nell'environment `chrome-web-store`, da creare prima della prima release; 
 
 ### Riprendere una release fallita
 
-- "Re-run failed jobs" è sicuro: se la versione è già in revisione o pubblicata il job finisce verde senza ricaricarla; se è approvata ma non pubblicata, la pubblica.
+- "Re-run failed jobs" è sicuro e riusa lo stesso zip, conservato 30 giorni: se la versione è già in revisione o pubblicata il job finisce verde senza ricaricarla; se è approvata ma non pubblicata, la pubblica.
 - Se un'altra versione è in revisione, o approvata e non pubblicata, il job si ferma prima di caricare: si attende l'esito, o la si annulla dalla dashboard, e si rilancia.
 - Una versione respinta non si rimanda: serve una correzione e un nuovo tag.
 - Il job verde vuol dire "inviata", non "approvata": l'esito della revisione arriva per email e nella dashboard.

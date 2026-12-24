@@ -5,7 +5,8 @@
 # privato, e lo script si ferma prima di caricare se la visibilità non è quella del canale.
 # Uso: VERSION=X.Y.Z BUILD=N CHANNEL=<beta|release> CHROME_WEB_STORE_{CLIENT_ID,CLIENT_SECRET,REFRESH_TOKEN,PUBLISHER_ID}=...
 #      CHROME_WEB_STORE_EXTENSION_ID=<elemento del canale> chrome_upload.sh <zip>
-# CWS_ENDPOINT, CWS_TOKEN_URL e CWS_ATTESA (secondi fra due letture dello stato) servono ai test.
+# CWS_ENDPOINT, CWS_TOKEN_URL e CWS_ATTESA (secondi fra due letture dello stato) servono ai test; i primi due valgono
+# solo verso 127.0.0.1, perché ricevono le credenziali.
 set -euo pipefail
 
 errore() {
@@ -25,6 +26,10 @@ esac
 # Finiscono negli URL.
 [[ $CHROME_WEB_STORE_PUBLISHER_ID =~ ^[A-Za-z0-9_-]+$ ]] || errore "CHROME_WEB_STORE_PUBLISHER_ID non è un ID."
 [[ $CHROME_WEB_STORE_EXTENSION_ID =~ ^[a-p]{32}$ ]] || errore "l'ID dell'estensione non ha 32 lettere da a a p."
+
+for url in "${CWS_ENDPOINT:-}" "${CWS_TOKEN_URL:-}"; do
+  [[ $url =~ ^(http://127\.0\.0\.1:[0-9]+(/[a-z]*)?)?$ ]] || errore "CWS_ENDPOINT e CWS_TOKEN_URL valgono solo per 127.0.0.1."
+done
 
 versione=$VERSION.$BUILD
 IFS=. read -r -a parti <<< "$versione"

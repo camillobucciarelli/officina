@@ -150,6 +150,9 @@ prova "avviso dello store" release 0 "::warning::Chrome Web Store: PERMESSI: Tro
 prova "refresh token revocato" release 1 "Token revocato" "token" \
   'token 400 {"error":"invalid_grant","error_description":"Token revocato"}'
 prova "risposta non JSON" release 1 "<html>" "token stato" "$token" 'stato 200 <html>'
+CWS_ENDPOINT=https://example.com prova "API altrove" release 1 "solo per 127.0.0.1" ""
+CWS_ENDPOINT=http://127.0.0.1:80@example.com prova "API altrove, mascherata" release 1 "solo per 127.0.0.1" ""
+CWS_TOKEN_URL=http://127.0.0.1.example.com/token prova "token altrove" release 1 "solo per 127.0.0.1" ""
 BUILD=65536 prova "numero di build oltre il limite di Chrome" release 1 "65535" ""
 manifest 1.2.0.6
 prova "versione del manifest diversa dal tag" release 1 "il manifest ha la versione 1.2.0.6" ""
