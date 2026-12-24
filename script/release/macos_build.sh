@@ -1,9 +1,10 @@
 #!/bin/bash
 # Compila una variante dell'app macOS e la controlla prima della firma: una sola .app, con la versione e il numero di
-# build del tag. Usa tool/ci/release.sh dell'app se c'è, altrimenti `flutter build macos`. Contratto: README.md.
+# build del tag. Usa tool/ci/release.sh dell'app se c'è, altrimenti `flutter build macos` senza firma e poi quella ad hoc
+# (firma_adhoc.sh): firmata da Xcode, un'app con capability chiederebbe un profilo. Contratto: README.md.
 # Per `site` legge la base degli URL da SUFeedURL e nella beta lo sposta sul feed beta.
 # Accoda a $GITHUB_ENV: APP (percorso), NOME (senza .app) e, per `site`, BASE_URL.
-# Uso, dalla radice dell'app: VERSION=X.Y.Z BUILD=N CHANNEL=<beta|release> [ENV_DART_DEFINE=...] macos_build.sh <site|store>
+# Uso, dalla radice dell'app: VERSION=X.Y.Z BUILD=N CHANNEL=<beta|release> [ENV_DART_DEFINE=...] [APPLE_TEAM_ID=...] macos_build.sh <site|store>
 set -euo pipefail
 
 errore() {
@@ -17,8 +18,9 @@ opzioni=(--release --build-number="$BUILD" --dart-define=APP_VERSION="$VERSION" 
   --dart-define=APP_CHANNEL="$CHANNEL")
 prodotti=build/macos/Build/Products/Release
 case "$variante" in
-  site) ;;
+  site) schema=Runner configurazione=Release ;;
   store)
+    schema=store configurazione=Release-store
     prodotti=$prodotti-store
     opzioni+=(--flavor store)
     ;;
@@ -37,7 +39,8 @@ else
   else
     echo "::warning::ENV_DART_DEFINE vuoto: build senza --dart-define-from-file."
   fi
-  flutter build macos "${opzioni[@]}"
+  # `flutter build macos` non ha --no-codesign: Flutter passa a xcodebuild le variabili FLUTTER_XCODE_*.
+  FLUTTER_XCODE_CODE_SIGNING_ALLOWED=NO flutter build macos "${opzioni[@]}"
 fi
 
 app=("$prodotti"/*.app)
@@ -47,10 +50,17 @@ nome=$(basename "$app" .app)
 # Il nome finisce nelle chiavi R2 e negli URL.
 [[ $nome =~ ^[A-Za-z0-9._-]+$ ]] || errore "Nome dell'app «${nome}» non adatto a un URL."
 
+[ -f tool/ci/release.sh ] || "$(dirname "$0")/firma_adhoc.sh" macos "$schema" "$configurazione" "$app"
+
 plist=$app/Contents/Info.plist
-valore() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist" 2> /dev/null || true; }
-[ "$(valore CFBundleShortVersionString)" = "$VERSION" ] || errore "CFBundleShortVersionString di $nome non è $VERSION."
-[ "$(valore CFBundleVersion)" = "$BUILD" ] || errore "CFBundleVersion di $nome non è $BUILD."
+valore() { /usr/libexec/PlistBuddy -c "Print :$1" "${2:-$plist}" 2> /dev/null || true; }
+# Anche le estensioni: App Store Connect le vuole con la versione dell'app.
+while IFS= read -r bundle; do
+  [ "$(valore CFBundleShortVersionString "$bundle/Contents/Info.plist")" = "$VERSION" ] ||
+    errore "CFBundleShortVersionString di ${bundle##*/} non è $VERSION."
+  [ "$(valore CFBundleVersion "$bundle/Contents/Info.plist")" = "$BUILD" ] ||
+    errore "CFBundleVersion di ${bundle##*/} non è $BUILD."
+done < <(echo "$app"; find "$app/Contents" -name '*.appex' -prune)
 
 if [ "$variante" = site ]; then
   feed=$(valore SUFeedURL)
