@@ -4,7 +4,7 @@ set -euo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/bin" "$tmp/release"
-cp "$(dirname "$0")/macos_build.sh" "$tmp/release/"
+cp "$(dirname "$0")"/{macos_build,bundle_check}.sh "$tmp/release/"
 script=$tmp/release/macos_build.sh
 # La firma ad hoc vera ha il suo test: qui basta sapere come viene chiamata.
 printf '#!/bin/bash\necho "$*" > firma.args\n' > "$tmp/release/firma_adhoc.sh"
@@ -32,7 +32,7 @@ printf '<plist version="1.0"><dict><key>com.apple.security.app-sandbox</key><tru
 codesign --force --sign - --entitlements e.plist "$cartella/Prova.app" 2> /dev/null
 if [ -n "${FALSA_ESTENSIONE:-}" ]; then
   mkdir -p "$cartella/Prova.app/Contents/PlugIns/Est.appex/Contents"
-  sed "s|<string>45<|<string>$FALSA_ESTENSIONE<|" "$cartella/Prova.app/Contents/Info.plist" \
+  sed "s|<string>45<|<string>$FALSA_ESTENSIONE<|; s|>test.prova<|>test.prova.est<|" "$cartella/Prova.app/Contents/Info.plist" \
     > "$cartella/Prova.app/Contents/PlugIns/Est.appex/Contents/Info.plist"
 fi
 FINTO
