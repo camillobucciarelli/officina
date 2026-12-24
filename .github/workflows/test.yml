@@ -20,7 +20,9 @@ jobs:
         run: |
           test=( # uno per riga: due PR che ne aggiungono uno vanno meno in conflitto
             controlli
+            desktop_build
             github_release
+            linux_packages
             pubblica
             pubblica_sito
             tag
@@ -54,3 +56,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Test degli script
         run: for t in script/*/*_test.sh; do echo "== $t"; "$t"; done
+
+  # Gli script che nelle release girano in Git Bash, con rc.exe e dumpbin veri.
+  test-windows:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test degli script di release
+        run: for t in desktop_build windows_runtime_check windows_version_check; do "script/release/${t}_test.sh"; done

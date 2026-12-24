@@ -15,7 +15,8 @@
 # 3. Tutti i file da distribuire vanno nella GitHub Release (github_release.sh).
 #
 # Il job che lo chiama sta nel gruppo di concurrency `officina-pubblica` con `queue: max` (README.md).
-# Uso: TAG=<vX.Y.Z[-beta]+N> GH_TOKEN=... GH_REPO=<owner/repo> R2_...=... pubblica.sh <macos|android|windows|linux> <cartella>
+# Uso: TAG=<vX.Y.Z[-beta]+N> GH_TOKEN=... GH_REPO=<owner/repo> R2_...=... [SOLO_BETA=true] \
+#      pubblica.sh <macos|android|windows|linux> <cartella>
 #      (R2_ENDPOINT sostituisce l'indirizzo di R2, per il test)
 set -euo pipefail
 qui=$(cd "$(dirname "$0")" && pwd)
@@ -41,7 +42,8 @@ dati=$("$qui/tag.sh" "$TAG")
 eval "$dati" # VERSION, BUILD, CHANNEL, PUBLIC
 export CHANNEL
 alias_canale=(beta-latest)
-[ "$CHANNEL" = beta ] || alias_canale=(latest beta-latest)
+# SOLO_BETA=true: piattaforma ancora in prova, anche una release esce solo su beta-latest.
+[ "$CHANNEL" = beta ] || [ "${SOLO_BETA:-false}" = true ] || alias_canale=(latest beta-latest)
 
 [ -s "$cartella/version.json" ] || errore "Manca version.json in $cartella."
 if [ "$piattaforma" = macos ]; then

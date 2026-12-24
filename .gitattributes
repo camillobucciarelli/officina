@@ -1,0 +1,2 @@
+# Su Windows Git scriverebbe gli script con CRLF e bash non li leggerebbe.
+*.sh text eol=lf
