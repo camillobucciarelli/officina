@@ -142,7 +142,7 @@ prepara() { # <piattaforma nell'url>
   rm -rf "$tmp/dist"
   mkdir "$tmp/dist"
   echo app > "$tmp/dist/Prova-2.0.0.20.tar.gz"
-  echo extra > "$tmp/dist/aiuto.pkg"
+  echo extra > "$tmp/dist/Supporto.pkg"
   echo "{\"version\":\"2.0.0\",\"build\":20,\"url\":\"https://prova.test/$1/2.0.0.20/Prova-2.0.0.20.tar.gz\"}" \
     > "$tmp/dist/version.json"
 }
@@ -152,19 +152,19 @@ rifiuta() { # <nome> <testo atteso> [tag] [piattaforma]
   [ ! -e "$tmp/creata" ] || errore "$1: GitHub Release creata"
   caricati "$1"
 }
-alias_linux="linux/latest/Prova.tar.gz linux/latest/aiuto.pkg linux/latest/version.json"
+alias_linux="linux/latest/Prova.tar.gz linux/latest/Supporto.pkg linux/latest/version.json"
 alias_linux="$alias_linux ${alias_linux//latest/beta-latest}"
 nuovo
 prepara linux
 esegui v2.0.0+20 linux || errore "linux"
 caricati "linux: file ed extra, version.json per ultimo" \
-  linux/2.0.0.20/Prova-2.0.0.20.tar.gz linux/2.0.0.20/aiuto.pkg $alias_linux
-[[ $(cat "$tmp/creata") == "v2.0.0+20 Prova-2.0.0.20.tar.gz aiuto.pkg --"* ]] || errore "linux: allegati della GitHub Release"
+  linux/2.0.0.20/Prova-2.0.0.20.tar.gz linux/2.0.0.20/Supporto.pkg $alias_linux
+[[ $(cat "$tmp/creata") == "v2.0.0+20 Prova-2.0.0.20.tar.gz Supporto.pkg --"* ]] || errore "linux: allegati della GitHub Release"
 rm "$tmp/r2/bucket/linux/2.0.0.20/Prova-2.0.0.20.tar.gz"
 esegui v2.0.0+20 linux || errore "ripresa di linux"
 caricati "ripresa: dei file versionati carica solo quello che manca" linux/2.0.0.20/Prova-2.0.0.20.tar.gz $alias_linux
 rm "$tmp/r2/bucket/linux/2.0.0.20/Prova-2.0.0.20.tar.gz"
-echo altro > "$tmp/dist/aiuto.pkg"
+echo altro > "$tmp/dist/Supporto.pkg"
 rifiuta "un extra diverso ferma tutto prima dei caricamenti" "contenuto diverso"
 nuovo
 prepara windows
