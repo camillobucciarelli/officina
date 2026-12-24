@@ -44,11 +44,13 @@ flutter build "$piattaforma" "${opzioni[@]}"
 # x64 sui runner, arm64 su una macchina arm64.
 if [ "$piattaforma" = windows ]; then prodotti=(build/windows/*/runner/Release); else prodotti=(build/linux/*/release/bundle); fi
 [ "${#prodotti[@]}" -eq 1 ] || errore "Serve una sola build $piattaforma, trovate: ${prodotti[*]}"
-jq -e --arg v "$VERSION" --arg b "$BUILD" '.version == $v and .build_number == $b' \
-  "${prodotti[0]}/data/flutter_assets/version.json" > /dev/null || errore "La build non è la $VERSION+$BUILD."
+# La versione scritta nella build: X.Y.Z viene da pubspec.yaml, che deve essere quello del tag.
 if [ "$piattaforma" = windows ]; then
   eseguibile=$(sed -n 's/^set(BINARY_NAME "\(.*\)").*/\1/p' windows/CMakeLists.txt)
   "$qui/windows_version_check.sh" "${prodotti[0]}/$eseguibile.exe"
+else
+  jq -e --arg v "$VERSION" --arg b "$BUILD" '.version == $v and .build_number == $b' \
+    "${prodotti[0]}/data/flutter_assets/version.json" > /dev/null || errore "La build non è la $VERSION+$BUILD."
 fi
 
 nome=$APP-$PUBLIC

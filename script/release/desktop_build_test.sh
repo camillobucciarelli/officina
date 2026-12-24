@@ -22,7 +22,8 @@ case "$2" in windows) b=build/windows/x64/runner/Release e=prova_app.exe ;; linu
 mkdir -p "$b/data/flutter_assets"
 echo '#!/bin/bash' > "$b/$e" # Git Bash riconosce gli eseguibili dal contenuto
 chmod +x "$b/$e"
-echo "{\"version\":\"1.2.3\",\"build_number\":\"${FALSA_BUILD:-45}\"}" > "$b/data/flutter_assets/version.json"
+# Su Windows Flutter non scrive questo file.
+[ "$2" = windows ] || echo "{\"version\":\"1.2.3\",\"build_number\":\"${FALSA_BUILD:-45}\"}" > "$b/data/flutter_assets/version.json"
 FINTO
 chmod +x "$tmp"/bin/* "$tmp"/script/*
 

@@ -9,7 +9,7 @@ trap '[ -z "$server" ] || kill "$server" 2> /dev/null || true; rm -rf "$tmp"' EX
 
 # GET e PUT su $tmp/r2, con l'elenco dei PUT in $tmp/put. Le chiavi elencate in $tmp/rotte rispondono 403.
 cat > "$tmp/server.py" <<'EOF'
-import http.server, os, sys
+import http.server, os, socketserver, sys
 radice = sys.argv[1]
 class R2(http.server.BaseHTTPRequestHandler):
     def rispondi(self, stato, corpo=b""):
@@ -40,9 +40,10 @@ class R2(http.server.BaseHTTPRequestHandler):
         with open(radice + "/put", "a") as f:
             f.write(self.path.removeprefix("/bucket/") + "\n")
         self.rispondi(200)
-server = http.server.HTTPServer(("127.0.0.1", 0), R2)
+# Non HTTPServer: all'avvio cerca il nome della macchina nel DNS, e sui runner macOS può metterci troppo.
+server = socketserver.TCPServer(("127.0.0.1", 0), R2)
 with open(radice + "/porta.tmp", "w") as f:
-    f.write(str(server.server_port))
+    f.write(str(server.server_address[1]))
 os.rename(radice + "/porta.tmp", radice + "/porta")
 server.serve_forever()
 EOF
