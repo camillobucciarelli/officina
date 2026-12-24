@@ -234,6 +234,69 @@ I job di release stanno nello stesso workflow: un tag creato con il token del wo
   ```
 - Nel repo dell'app le release immutabili di GitHub restano disattivate: la prima piattaforma pubblica la release e le altre vi aggiungono i loro file.
 
+## Sito (`site.yml`)
+
+`.github/workflows/site.yml` compila il sito dal ramo principale e lo carica su R2, ogni file alla chiave uguale al suo percorso. Non ha input: conta l'evento che avvia il chiamante.
+
+| Avvio | Che cosa esce |
+| --- | --- |
+| push su `site/**` | le pagine senza versione |
+| job `pagina` alla fine di una release, o avvio manuale di `Site` | tutto il sito, comprese le pagine download di entrambi i canali |
+
+- Non cancella nulla da R2 e si ferma se il sito contiene un file in `macos/`, `ios/`, `android/`, `windows/`, `linux/` o `chrome/`: quelle chiavi sono delle release.
+- `build` esegue il codice dell'app senza segreti; `pubblica` riceve i file su un'altra macchina e aspetta il suo turno nella coda di [Pubblicazione](#pubblicazione-pubblicash).
+
+### Contratto dell'app
+
+- Sorgente in `site/`. `tool/ci/site.sh` (facoltativo, eseguibile) gira dalla radice su `ubuntu-latest`, senza argomenti né variabili, e lascia il sito in `build/site`. Senza, si pubblica `site/` così com'è.
+- `tool/ci/site.sh` non conosce le versioni pubblicate: scrive i segnaposto, che `pubblica` sostituisce in ogni file, anche `.json`.
+
+  | Segnaposto | Valore |
+  | --- | --- |
+  | `__VERSION__` | `X.Y.Z.N` o `X.Y.Z-beta.N`, come nelle chiavi R2 |
+  | `__SHORT_VERSION__` | `X.Y.Z` |
+  | `__BUILD__` | `N` |
+  | `__TESTFLIGHT_URL__`, `__PLAY_TEST_URL__`, `__CHROME_TEST_URL__` | la variabile di repo `TESTFLIGHT_URL`, `PLAY_TEST_URL` o `CHROME_TEST_URL`; se manca e il sito la usa, il job fallisce |
+
+- I file in una cartella `beta` (`beta/download.html`, `en/beta/download.html`) prendono la versione da `beta-latest`, tutti gli altri da `latest`: la più alta fra i `version.json` di macOS, Android, Windows e Linux su R2.
+- I link ai file della release si scrivono `<piattaforma>/__VERSION__/<App>-__VERSION__.<ext>`, relativi alla pagina. Le pagine di un canale escono solo se tutti quei file sono su R2:
+  - canale senza versioni: le sue pagine non escono, con un avviso. L'indirizzo risponde 404 fino alla prima release di quel canale: le altre pagine lo collegano solo da allora;
+  - una piattaforma non ancora alla versione delle altre (release in corso o fallita): resta online la pagina di prima, con un avviso;
+  - piattaforme tutte alla stessa versione, ma un file manca: il link è sbagliato e il job fallisce prima di caricare.
+- Le estensioni ammesse sono in `pubblica_sito.sh`. Un `.woff2` resta in cache un anno: se cambia, cambia anche il nome.
+
+### Esempio di chiamata
+
+`.github/workflows/site.yml` dell'app:
+
+```yaml
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'tool/ci/site.sh', '.github/workflows/site.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    # Un sito alla volta, dalla compilazione al caricamento: altrimenti il più vecchio può arrivare per ultimo.
+    concurrency:
+      group: officina-sito
+      queue: max
+    uses: camillobucciarelli/officina/.github/workflows/site.yml@<sha>
+    secrets:
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+```
+
+Nella release il job `pagina` è lo stesso, con la stessa `concurrency` e `needs` su tutte le piattaforme. Se fallisce, basta avviare `Site` a mano: non serve una nuova release.
+
 ## macOS (`macos.yml`)
 
 `.github/workflows/macos.yml` pubblica l'app macOS dal tag creato da `versione`, unico input. I job:
