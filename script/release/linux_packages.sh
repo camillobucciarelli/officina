@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installa i pacchetti apt per compilare un'app Flutter per Linux: elenco e comandi sono quelli del passo «Dipendenze di
-# build Linux» di pr.yml, che resta l'unica fonte. Lì lo script sta nel workflow perché il Gate PR non estrae officina.
+# build Linux» di pr.yml, che resta l'unica fonte. Lì lo script sta nel workflow perché quei job non estraggono officina.
 # Uso, su un runner Ubuntu: linux_packages.sh
 set -euo pipefail
 workflow=$(cd "$(dirname "$0")/../.." && pwd)/.github/workflows/pr.yml
