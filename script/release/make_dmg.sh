@@ -7,9 +7,11 @@ dmg=${2:?usage: make_dmg.sh <app> <dmg>}
 identity=${SIGNING_IDENTITY:?}
 
 staging=$(mktemp -d)
-trap 'rm -rf "$staging"' EXIT
+finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+trap 'esito=$?; rm -rf "$staging"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
 ditto "$app" "$staging/$(basename "$app")"
 ln -s /Applications "$staging/Applications"
 mkdir -p "$(dirname "$dmg")"
 hdiutil create -volname "$(basename "$app" .app)" -srcfolder "$staging" -fs HFS+ -format UDZO -ov "$dmg"
 codesign --force --timestamp --sign "$identity" "$dmg"
+finito=1

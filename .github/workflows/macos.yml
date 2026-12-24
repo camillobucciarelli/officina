@@ -73,6 +73,7 @@ jobs:
       base-url: ${{ steps.consegna.outputs.base-url }}
     steps: &build
       # Un segreto non passato o non creato arriva vuoto, senza errore. Qui entrano solo true o false, mai i valori.
+      # APP_STORE_CONNECT_* sono segreti di repo, non dell'environment: la stessa chiave notarizza la versione macOS.
       - name: Tag valido e segreti presenti
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
@@ -188,6 +189,7 @@ jobs:
         run: |
           .officina/script/release/ricevi.sh --url "$BASE_URL"
           app=$(.officina/script/release/ricevi.sh "$RUNNER_TEMP/build/app.tar.gz" "$RUNNER_TEMP/app" "$NOME.app")
+          .officina/script/release/bundle_check.sh "$app"
           {
             echo "APP=$app"
             echo "NOME=$NOME"
@@ -348,6 +350,7 @@ jobs:
           NOME: ${{ needs.build-store.outputs.nome }}
         run: |
           app=$(.officina/script/release/ricevi.sh "$RUNNER_TEMP/build/app.tar.gz" "$RUNNER_TEMP/app" "$NOME.app")
+          .officina/script/release/bundle_check.sh "$app"
           {
             echo "APP=$app"
             echo "NOME=$NOME"

@@ -16,7 +16,8 @@ fail() { echo "::error::$1 (postino#270)" >&2; exit 1; }
 
 if [ -d "$app/Contents" ]; then
   dir=$(mktemp -d)
-  trap 'rm -rf "$dir"' EXIT
+  finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+  trap 'esito=$?; rm -rf "$dir"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
   cp "$app/Contents/Info.plist" "$dir/Info.plist"
   # Decoding only: the profile's signature is checked by the system at launch.
   security cms -D -i "$app/Contents/embedded.provisionprofile" > "$dir/profile.plist" 2> /dev/null ||
@@ -59,3 +60,4 @@ if [ -d "$app/Contents" ]; then
   done < <(find "$app/Contents" -name '*.appex' -prune)
 fi
 echo "profile_check.sh ok"
+finito=1

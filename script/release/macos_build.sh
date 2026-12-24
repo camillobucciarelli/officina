@@ -33,7 +33,8 @@ else
   if [ -n "${ENV_DART_DEFINE:-}" ]; then
     # Leggibile solo dal proprietario (mktemp); in RUNNER_TEMP, che il runner svuota anche se il job viene ucciso.
     definizioni=$(mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/dart-define.XXXXXX")
-    trap 'rm -f "$definizioni"' EXIT
+    finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+    trap 'esito=$?; rm -f "$definizioni"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
     printf '%s\n' "$ENV_DART_DEFINE" > "$definizioni"
     opzioni+=(--dart-define-from-file="$definizioni")
   else
@@ -53,14 +54,8 @@ nome=$(basename "$app" .app)
 [ -f tool/ci/release.sh ] || "$(dirname "$0")/firma_adhoc.sh" macos "$schema" "$configurazione" "$app"
 
 plist=$app/Contents/Info.plist
-valore() { /usr/libexec/PlistBuddy -c "Print :$1" "${2:-$plist}" 2> /dev/null || true; }
-# Anche le estensioni: App Store Connect le vuole con la versione dell'app.
-while IFS= read -r bundle; do
-  [ "$(valore CFBundleShortVersionString "$bundle/Contents/Info.plist")" = "$VERSION" ] ||
-    errore "CFBundleShortVersionString di ${bundle##*/} non è $VERSION."
-  [ "$(valore CFBundleVersion "$bundle/Contents/Info.plist")" = "$BUILD" ] ||
-    errore "CFBundleVersion di ${bundle##*/} non è $BUILD."
-done < <(echo "$app"; find "$app/Contents" -name '*.appex' -prune)
+"$(dirname "$0")/bundle_check.sh" "$app"
+valore() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist" 2> /dev/null || true; }
 
 if [ "$variante" = site ]; then
   feed=$(valore SUFeedURL)
@@ -75,3 +70,4 @@ fi
   echo "APP=$app"
   echo "NOME=$nome"
 } >> "$GITHUB_ENV"
+finito=1

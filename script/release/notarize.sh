@@ -9,7 +9,8 @@ target=${1:?usage: notarize.sh <app|dmg>}
 # In RUNNER_TEMP, which the runner empties: the decoded key must not outlive a cancelled job, whose SIGTERM skips an
 # EXIT-only trap.
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/notarize.XXXXXX")
-trap 'rm -rf "$work"' EXIT
+finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+trap 'esito=$?; rm -rf "$work"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
 trap 'exit 1' HUP INT TERM
 key="$work/AuthKey.p8"
 (umask 077 && printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | base64 -d > "$key")
@@ -29,3 +30,4 @@ if [ "$status" != Accepted ]; then
   exit 1
 fi
 xcrun stapler staple "$target"
+finito=1

@@ -59,7 +59,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Test degli script
-        run: for t in script/*/*_test.sh; do echo "== $t"; "$t"; done
+        # In bash 3.2 un test interrotto da un errore di `set -u` può uscire con 0: vale solo se l'ultima riga è «... ok».
+        run: |
+          set -o pipefail
+          for t in script/*/*_test.sh; do
+            echo "== $t"
+            "$t" | tee "$RUNNER_TEMP/test.log"
+            tail -n 1 "$RUNNER_TEMP/test.log" | grep -qE ' ok$|: saltato,' || { echo "::error::$t non è arrivato in fondo"; exit 1; }
+          done
 
   # Gli script che nelle release girano in Git Bash, con rc.exe e dumpbin veri.
   test-windows:

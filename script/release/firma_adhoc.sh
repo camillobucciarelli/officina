@@ -26,7 +26,8 @@ file_schema=$(find "$piattaforma/Runner.xcodeproj/xcshareddata/xcschemes" -iname
 [ -n "$file_schema" ] || errore "Nessuno schema condiviso «${schema}» in $piattaforma/Runner.xcodeproj."
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+trap 'esito=$?; rm -rf "$tmp"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
 impostazioni() { # <file> <argomenti di xcodebuild...>
   local file=$1
   shift
@@ -73,3 +74,4 @@ fi
 impostazioni "$tmp/schema.json" -workspace "$piattaforma/Runner.xcworkspace" -scheme "$(basename "$file_schema" .xcscheme)"
 firma "$app" "$tmp/schema.json"
 codesign --verify --deep --strict "$app"
+finito=1

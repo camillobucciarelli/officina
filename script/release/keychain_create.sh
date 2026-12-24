@@ -13,7 +13,8 @@ set -euo pipefail
 keychain="$RUNNER_TEMP/release.keychain-db"
 saved_list="$RUNNER_TEMP/keychain-search-list"
 p12="$RUNNER_TEMP/developer-id.p12"
-trap 'rm -f "$p12"' EXIT
+finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+trap 'esito=$?; rm -f "$p12"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
 
 password=$(uuidgen)
 echo "::add-mask::$password"
@@ -66,3 +67,4 @@ need() { # <variable> <policy args> <names> <hash|name>
 need SIGNING_IDENTITY '-p codesigning' "${SIGNING_CERTIFICATE:-Developer ID Application}" hash
 # An installer identity is no code signing one: no policy.
 [ -z "${INSTALLER_CERTIFICATE:-}" ] || need INSTALLER_IDENTITY '' "$INSTALLER_CERTIFICATE" name
+finito=1
