@@ -281,20 +281,26 @@ jobs:
   sicurezza:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
-      pull-requests: read # gitleaks elenca i commit della PR via API
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # gitleaks scorre i commit della PR
+          fetch-depth: 0 # gitleaks scorre la storia
       # La action diretta e non il workflow riusabile di osv-scanner: quello chiede
       # `security-events: write`, che qui non c'è. Fallisce su ogni vulnerabilità nota del lockfile.
       - uses: google/osv-scanner-action/osv-scanner-action@0e457b42d0120153c352875e9b758b1e5c58c7e5 # v2.7.1
         with:
           scan-args: |-
             --lockfile=pubspec.lock
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+      # Gli script di officina, allo stesso commit di questo workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .officina
+          persist-credentials: false
+      # Non gitleaks-action: di una PR controlla solo i primi 30 commit e salta quelli arrivati con un merge.
+      - name: gitleaks
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GITLEAKS_ENABLE_COMMENTS: false # commentare la PR chiederebbe `pull-requests: write`
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: .officina/script/gate/gitleaks.sh "$BASE" "$HEAD"
