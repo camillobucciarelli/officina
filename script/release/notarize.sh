@@ -12,7 +12,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/notarize.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 key="$work/AuthKey.p8"
-(umask 077 && printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | base64 -D > "$key")
+(umask 077 && printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | base64 -d > "$key")
 auth=(--key "$key" --key-id "$APP_STORE_CONNECT_KEY_ID" --issuer "$APP_STORE_CONNECT_ISSUER_ID")
 
 upload=$target

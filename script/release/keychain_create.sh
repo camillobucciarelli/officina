@@ -20,7 +20,7 @@ echo "::add-mask::$password"
 # Saved before any change so keychain_delete.sh can restore it; a keychain left by a crashed run is dropped.
 security list-keychains -d user | grep -v 'release\.keychain-db' > "$saved_list" || true
 
-(umask 077 && printf '%s' "$MACOS_CERTIFICATE_P12_BASE64" | base64 -D > "$p12")
+(umask 077 && printf '%s' "$MACOS_CERTIFICATE_P12_BASE64" | base64 -d > "$p12")
 security create-keychain -p "$password" "$keychain"
 # Locks again after 6 h (the job limit): the notarization waits keep the keychain in use for a while.
 security set-keychain-settings -lut 21600 "$keychain"

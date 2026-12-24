@@ -144,6 +144,29 @@ Se un job successivo fallisce, usare "Re-run failed jobs": riparte con lo stesso
 
 I job di release stanno nello stesso workflow: un tag creato con il token del workflow non avvia i workflow con `on: push: tags`.
 
+## Pubblicazione (`pubblica.sh`)
+
+`script/release/pubblica.sh <macos|android|windows|linux> <cartella>` è il passo unico con cui i workflow di piattaforma pubblicano: prima su R2, poi nella GitHub Release del tag. La cartella contiene i file da distribuire, `version.json` e, solo per macOS, `appcast.xml`.
+
+| Chiave R2 | Scritta da |
+| --- | --- |
+| `<piattaforma>/<versione>/<App>-<versione>.<ext>`, con `X.Y.Z.N` o `X.Y.Z-beta.N` | ogni release, una volta sola |
+| `<piattaforma>/beta-latest/<App>.<ext>` e `version.json` | beta e release |
+| `<piattaforma>/latest/<App>.<ext>` e `version.json` | solo release |
+
+- `version.json` è `{version, build, url}`; `url` punta al file con la versione.
+- Un file extra può avere un nome fisso, senza versione: resta uguale in tutte le chiavi e nella GitHub Release.
+- `latest` e `beta-latest` avanzano solo se X.Y.Z **e** N sono maggiori o uguali a quelli pubblicati. Un hotfix di una linea vecchia esce quindi con i suoi file e la sua GitHub Release, senza essere offerto a chi ha una versione più nuova; il job lo segnala con un avviso.
+- Si può rilanciare con gli stessi file dopo un errore a metà. Con byte diversi per un file già pubblicato si ferma.
+- Ogni job che lo chiama dichiara la stessa coda, perché tutte le piattaforme scrivono nella stessa GitHub Release. `queue: max` serve in **ogni** job: senza, GitHub annulla il job già in attesa quando ne arriva un altro.
+
+  ```yaml
+  concurrency:
+    group: officina-pubblica
+    queue: max
+  ```
+- Nel repo dell'app le release immutabili di GitHub restano disattivate: la prima piattaforma pubblica la release e le altre vi aggiungono i loro file.
+
 ## macOS (`macos.yml`)
 
 `.github/workflows/macos.yml` pubblica l'app macOS dal tag creato da `versione`, unico input. I job:
@@ -154,13 +177,7 @@ I job di release stanno nello stesso workflow: un tag creato con il token del wo
 
 `site` e `store` girano sul runner hosted `macos-26` (arm64), una macchina nuova per ogni job, con un keychain temporaneo eliminato alla fine del job. Il repo chiamante non deve registrare runner.
 
-| Chiave R2 | Scritta da |
-| --- | --- |
-| `macos/<versione>/<App>-<versione>.dmg`, con `X.Y.Z.N` o `X.Y.Z-beta.N` | ogni release, una volta sola |
-| `macos/beta-latest/<App>.dmg`, `version.json`, `appcast.xml` | beta e release |
-| `macos/latest/<App>.dmg`, `version.json` e `macos/appcast.xml` | solo release |
-
-`latest` e `beta-latest` avanzano solo se X.Y.Z **e** N sono maggiori o uguali a quelli pubblicati. Un hotfix di una linea vecchia esce quindi con il suo DMG e la sua GitHub Release, senza essere offerto a chi ha una versione più nuova; il job lo segnala con un avviso.
+Chiavi R2 e regole sono quelle di [Pubblicazione](#pubblicazione-pubblicash), con il DMG come file. In più c'è l'appcast di Sparkle: `macos/appcast.xml` accanto agli alias `latest`, `macos/beta-latest/appcast.xml` accanto a `beta-latest`.
 
 ### Contratto dell'app
 

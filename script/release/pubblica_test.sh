@@ -1,15 +1,15 @@
 #!/bin/bash
-# Prova macos_pubblica.sh contro un server HTTP locale al posto di R2. Uso: script/release/macos_pubblica_test.sh
+# Prova pubblica.sh contro un server HTTP locale al posto di R2 e un gh finto. Uso: script/release/pubblica_test.sh
 # shellcheck disable=SC2086 # $latest e $beta sono elenchi di chiavi senza spazi
 set -euo pipefail
-script=$(cd "$(dirname "$0")" && pwd)/macos_pubblica.sh
+script=$(cd "$(dirname "$0")" && pwd)/pubblica.sh
 tmp=$(mktemp -d)
 server=
 trap '[ -z "$server" ] || kill "$server" 2> /dev/null || true; rm -rf "$tmp"' EXIT
 
 # GET e PUT su $tmp/r2, con l'elenco dei PUT in $tmp/put. Le chiavi elencate in $tmp/rotte rispondono 403.
 cat > "$tmp/server.py" <<'EOF'
-import http.server, os, sys
+import http.server, os, socketserver, sys
 radice = sys.argv[1]
 class R2(http.server.BaseHTTPRequestHandler):
     def rispondi(self, stato, corpo=b""):
@@ -40,9 +40,10 @@ class R2(http.server.BaseHTTPRequestHandler):
         with open(radice + "/put", "a") as f:
             f.write(self.path.removeprefix("/bucket/") + "\n")
         self.rispondi(200)
-server = http.server.HTTPServer(("127.0.0.1", 0), R2)
+# Non HTTPServer: all'avvio cerca il nome della macchina nel DNS, e sui runner macOS può metterci troppo.
+server = socketserver.TCPServer(("127.0.0.1", 0), R2)
 with open(radice + "/porta.tmp", "w") as f:
-    f.write(str(server.server_port))
+    f.write(str(server.server_address[1]))
 os.rename(radice + "/porta.tmp", radice + "/porta")
 server.serve_forever()
 EOF
@@ -53,17 +54,31 @@ export R2_ACCESS_KEY_ID=test R2_SECRET_ACCESS_KEY=test R2_ACCOUNT_ID=test R2_BUC
 R2_ENDPOINT=http://127.0.0.1:$(cat "$tmp/porta")
 export R2_ENDPOINT
 
+# La logica della GitHub Release è in github_release_test.sh: qui la release non esiste mai e si guarda come viene creata.
+mkdir "$tmp/bin"
+cat > "$tmp/bin/gh" <<'EOF'
+#!/bin/bash
+[ "$2" = create ] || { echo "release not found" >&2; exit 1; }
+for a in "${@:3}"; do echo "${a##*/}"; done | paste -sd ' ' - > "$CREATA"
+EOF
+chmod +x "$tmp/bin/gh"
+export PATH="$tmp/bin:$PATH" CREATA="$tmp/creata" GH_TOKEN=test GH_REPO=prova/prova
+
 nuovo() { rm -rf "$tmp/r2" "$tmp/rotte"; }
-pubblica() { # <X.Y.Z> <N> <canale> [contenuto del DMG]
-  local pub=$1.$2
-  [ "$3" = release ] || pub=$1-beta.$2
-  rm -rf "$tmp/dist" "$tmp/put"
-  mkdir "$tmp/dist"
+esegui() { # <tag> <piattaforma>: pubblica $tmp/dist
+  rm -f "$tmp/creata"
   : > "$tmp/put"
+  TAG=$1 "$script" "$2" "$tmp/dist" > "$tmp/log" 2>&1
+}
+pubblica() { # <X.Y.Z> <N> <canale> [contenuto del DMG]
+  local pub=$1.$2 tag=v$1+$2
+  [ "$3" = release ] || { pub=$1-beta.$2 tag=v$1-beta+$2; }
+  rm -rf "$tmp/dist"
+  mkdir "$tmp/dist"
   echo "${4:-dmg $pub}" > "$tmp/dist/Prova-$pub.dmg"
-  echo "{\"version\":\"$1\",\"build\":$2,\"url\":\"https://prova.test/$pub\"}" > "$tmp/dist/version.json"
+  echo "{\"version\":\"$1\",\"build\":$2,\"url\":\"https://prova.test/macos/$pub/Prova-$pub.dmg\"}" > "$tmp/dist/version.json"
   echo "appcast $pub" > "$tmp/dist/appcast.xml"
-  VERSION=$1 BUILD=$2 CHANNEL=$3 PUBLIC=$pub "$script" "$tmp/dist" > "$tmp/log" 2>&1
+  esegui "$tag" macos
 }
 errore() {
   echo "FALLITO: $1"
@@ -102,6 +117,7 @@ caricati "una build più bassa non sposta gli alias" macos/1.11.0.9/Prova-1.11.0
 
 pubblica 1.10.0 14 release || errore "ripresa"
 caricati "ripresa con gli stessi byte" $latest $beta
+[[ $(cat "$tmp/creata") == "v1.10.0+14 Prova-1.10.0.14.dmg --"* ]] || errore "la GitHub Release riceve solo il DMG"
 fallisce "byte diversi" "contenuto diverso" 1.10.0 14 release altro
 caricati "byte diversi: fermo, nessun file toccato"
 
@@ -121,9 +137,52 @@ mkdir -p "$tmp/r2/bucket/macos/latest"
 echo '{}' > "$tmp/r2/bucket/macos/latest/version.json"
 fallisce "version.json non valido" "non è valido" 1.0.0 1 release
 caricati "version.json non valido: fermo" macos/1.0.0.1/Prova-1.0.0.1.dmg
+
+# Un'altra piattaforma, con un file extra dal nome fisso e senza appcast.
+prepara() { # <piattaforma nell'url>
+  rm -rf "$tmp/dist"
+  mkdir "$tmp/dist"
+  echo app > "$tmp/dist/Prova-2.0.0.20.tar.gz"
+  echo extra > "$tmp/dist/Supporto.pkg"
+  echo "{\"version\":\"2.0.0\",\"build\":20,\"url\":\"https://prova.test/$1/2.0.0.20/Prova-2.0.0.20.tar.gz\"}" \
+    > "$tmp/dist/version.json"
+}
+rifiuta() { # <nome> <testo atteso> [tag] [piattaforma]
+  if esegui "${3:-v2.0.0+20}" "${4:-linux}"; then errore "$1: doveva fermarsi"; fi
+  grep -qF "$2" "$tmp/log" || errore "$1: manca «$2»"
+  [ ! -e "$tmp/creata" ] || errore "$1: GitHub Release creata"
+  caricati "$1"
+}
+alias_linux="linux/latest/Prova.tar.gz linux/latest/Supporto.pkg linux/latest/version.json"
+alias_linux="$alias_linux ${alias_linux//latest/beta-latest}"
+nuovo
+prepara linux
+esegui v2.0.0+20 linux || errore "linux"
+caricati "linux: file ed extra, version.json per ultimo" \
+  linux/2.0.0.20/Prova-2.0.0.20.tar.gz linux/2.0.0.20/Supporto.pkg $alias_linux
+[[ $(cat "$tmp/creata") == "v2.0.0+20 Prova-2.0.0.20.tar.gz Supporto.pkg --"* ]] || errore "linux: allegati della GitHub Release"
+rm "$tmp/r2/bucket/linux/2.0.0.20/Prova-2.0.0.20.tar.gz"
+esegui v2.0.0+20 linux || errore "ripresa di linux"
+caricati "ripresa: dei file versionati carica solo quello che manca" linux/2.0.0.20/Prova-2.0.0.20.tar.gz $alias_linux
+rm "$tmp/r2/bucket/linux/2.0.0.20/Prova-2.0.0.20.tar.gz"
+echo altro > "$tmp/dist/Supporto.pkg"
+rifiuta "un extra diverso ferma tutto prima dei caricamenti" "contenuto diverso"
+nuovo
+prepara windows
+rifiuta "url di un'altra piattaforma" "non corrisponde"
+prepara linux
+rifiuta "version.json di un altro tag" "non corrisponde" v2.0.0+21
+rifiuta "tag non valido" "Tag non valido" 2.0.0
+rifiuta "piattaforma sconosciuta" "sconosciuta" v2.0.0+20 ios
+echo x > "$tmp/dist/con spazi.zip"
+rifiuta "nome non adatto a un URL" "non adatto"
+prepara linux
+echo x > "$tmp/dist/appcast.xml"
+rifiuta "appcast fuori da macos" "solo per macos"
+
 kill "$server"
 wait "$server" 2> /dev/null || true
 server=
 fallisce "R2 irraggiungibile" "Impossibile leggere" 1.0.0 1 release
 caricati "R2 irraggiungibile: fermo"
-echo "macos_pubblica.sh ok"
+echo "pubblica.sh ok"
