@@ -100,6 +100,73 @@ jobs:
 
 Un workflow chiamato non può avere più permessi di quelli concessi dal chiamante: il chiamante deve concedere `contents: read` e `pull-requests: read`.
 
+## Release (`release.yml`)
+
+`.github/workflows/release.yml` è la release completa: ogni app chiama solo questo, con un file uguale per tutte. I job:
+
+- `controlli`: si ferma prima di creare il tag se qualcosa manca (vedi sotto).
+- `versione`: crea il tag ([Versione](#versione-versioneyml)).
+- `macos`: solo se è in `platforms` ([macOS](#macos-macosyml)).
+
+`platforms` accetta `macos`, `ios`, `android`, `windows`, `linux` e `chrome`. Oggi è collegata solo `macos`: con un'altra, o con un nome sconosciuto, la release si ferma prima del tag.
+
+### File dell'app
+
+`.github/workflows/release.yml` nel repo dell'app. Cambia solo la riga `platforms`; i segreti si elencano tutti, anche quelli che l'app non ha.
+
+```yaml
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [beta, release]
+        default: beta
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    permissions:
+      contents: write # tag e GitHub Release
+    uses: camillobucciarelli/officina/.github/workflows/release.yml@<sha> # vX.Y.Z
+    with:
+      channel: ${{ inputs.channel }}
+      platforms: macos # l'unica riga che cambia da un'app all'altra
+    secrets:
+      ENV_DART_DEFINE: ${{ secrets.ENV_DART_DEFINE }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      MACOS_PROVISION_PROFILE_BASE64: ${{ secrets.MACOS_PROVISION_PROFILE_BASE64 }}
+      APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      # Valori nell'environment `app-store`.
+      MAS_CERTIFICATE_P12_BASE64: ${{ secrets.MAS_CERTIFICATE_P12_BASE64 }}
+      MAS_CERTIFICATE_PASSWORD: ${{ secrets.MAS_CERTIFICATE_PASSWORD }}
+      MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
+```
+
+Che cosa contiene ogni segreto e dove si crea: [Segreti di macOS](#segreti). GitHub rifiuta il workflow se il file non ne passa uno; se invece il segreto è passato ma non esiste, arriva vuoto e lo trovano i controlli.
+
+### Controlli prima del tag
+
+- L'avvio è dal ramo predefinito.
+- `platforms` contiene solo piattaforme collegate.
+- I segreti di repo delle piattaforme attive esistono.
+- Se l'app ha `.env.dart.define.example.json` alla radice, `ENV_DART_DEFINE` è un oggetto JSON con tutte le sue chiavi, non vuote e diverse dal valore d'esempio. Nel file di esempio vanno quindi solo segnaposto, mai un valore valido.
+
+I segreti di un environment non sono leggibili qui: li controlla, dopo il tag, il job che li usa. Se ne manca uno, crearlo e usare "Re-run failed jobs" (vedi [Riprendere una release fallita](#riprendere-una-release-fallita)).
+
 ## Versione (`versione.yml`)
 
 `.github/workflows/versione.yml` calcola il numero di build e crea il tag della release sul commit di avvio: `vX.Y.Z+N` (canale `release`) o `vX.Y.Z-beta+N` (canale `beta`). Non fa commit. L'output `tag` è il tag creato: i job successivi estraggono quello e prendono N da lì, non dal file di versione.
