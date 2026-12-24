@@ -3,7 +3,8 @@
 set -euo pipefail
 script=$(cd "$(dirname "$0")" && pwd)/android_build.sh
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+finito= # bash 3.2 esce con 0 da una trap dopo una variabile non definita
+trap 'rm -rf "$tmp"; [ -n "$finito" ] || exit 1' EXIT
 mkdir "$tmp/bin"
 
 # Crea il file che la build avrebbe prodotto: <variante>.
@@ -62,4 +63,5 @@ if compila altra; then errore "variante sconosciuta accettata"; fi
 grep -q Variante log || errore "variante sconosciuta"
 if compila site NIENTE=1; then errore "build senza file accettata"; fi
 grep -q 'non ha prodotto' log || errore "build senza file"
+finito=1
 echo "android_build.sh ok"

@@ -6,7 +6,8 @@ script=$(cd "$(dirname "$0")" && pwd)/play_upload.sh
 : "${ANDROID_HOME:?}"
 tmp=$(mktemp -d)
 server=
-trap '[ -z "$server" ] || kill "$server" 2> /dev/null || true; rm -rf "$tmp"' EXIT
+finito= # bash 3.2 esce con 0 da una trap dopo una variabile non definita
+trap '[ -z "$server" ] || kill "$server" 2> /dev/null || true; rm -rf "$tmp"; [ -n "$finito" ] || exit 1' EXIT
 mkdir -p "$tmp/runner" "$tmp/aab/base/manifest"
 
 echo "<manifest xmlns:android='http://schemas.android.com/apk/res/android' package='test.prova' android:versionCode='7'
@@ -117,7 +118,7 @@ b64 "$firma" > "$tmp/firma"
 printf '%s' "$testa.$dati" | openssl dgst -sha256 -verify "$tmp/pub.pem" -signature "$tmp/firma" > /dev/null || fallito "firma del JWT"
 
 for s in COMPLETED Completed ' '; do
-  GOOGLE_PLAY_TRACK=$([ "$s" = ' ' ] && echo ' ' || echo internal) GOOGLE_PLAY_RELEASE_STATUS=$s prova "stato «$s»" 0 "stato completed" "$tutto" \
+  GOOGLE_PLAY_TRACK=$([ "$s" = ' ' ] && echo ' ' || echo internal) GOOGLE_PLAY_RELEASE_STATUS=$s prova "stato «${s}»" 0 "stato completed" "$tutto" \
     "$token" "$apri" "$vuoto" "$vecchio" "$caricato" "$assegnato" "$commit"
   corpi '["internal","completed","7","1.2.0"]'
 done
@@ -172,4 +173,5 @@ prova "account rifiutato" 1 "Account sconosciuto" "token" 'token 400 {"error":"i
 PLAY_SERVICE_ACCOUNT_JSON_BASE64=$(printf '{}' | base64) prova "chiave JSON non valida" 1 "account di servizio" ""
 PLAY_ENDPOINT=https://example.com prova "API altrove" 1 "solo per 127.0.0.1" ""
 PLAY_ENDPOINT=http://127.0.0.1:80@example.com prova "API altrove, mascherata" 1 "solo per 127.0.0.1" ""
+finito=1
 echo "play_upload.sh ok"

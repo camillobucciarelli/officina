@@ -5,7 +5,8 @@ set -euo pipefail
 qui=$(cd "$(dirname "$0")" && pwd)
 : "${ANDROID_HOME:?}"
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+finito= # bash 3.2 esce con 0 da una trap dopo una variabile non definita
+trap 'rm -rf "$tmp"; [ -n "$finito" ] || exit 1' EXIT
 cd "$tmp"
 mkdir runner
 export RUNNER_TEMP=$tmp/runner VERSION=1.2.3 BUILD=1007001
@@ -22,8 +23,10 @@ chiave() { # <nome> <password>
     -dname "CN=$1" -storepass "$2" > /dev/null 2>&1
   keytool -list -v -keystore "$1.p12" -storepass "$2" 2> /dev/null | sed -n 's/^[[:space:]]*SHA256: //p' > "$1.sha256"
 }
-chiave upload 'pass word$1'
-chiave debug android
+segreta="con spazio \$$RANDOM$RANDOM" # spazio e $ provano le virgolette degli script
+di_debug=debug$RANDOM
+chiave upload "$segreta"
+chiave debug "$di_debug"
 cert=$(cat upload.sha256)
 usa() { # <chiave> <password>
   ANDROID_KEYSTORE_BASE64=$(base64 < "$1.p12")
@@ -48,7 +51,7 @@ rifiuta() { # <testo atteso> <comando...>
   local testo=$1
   shift
   if "$@"; then errore "accettato: $*"; fi
-  grep -qF -- "$testo" log || errore "$*: manca «$testo»"
+  grep -qF -- "$testo" log || errore "$*: manca «${testo}»"
 }
 
 crea app
@@ -56,10 +59,10 @@ crea debug "android:debuggable='true'"
 for tipo in apk aab; do
   rifiuta 'firma' verifica "app.$tipo"
   # Come esce da Gradle: firmato con la chiave di debug, che va sostituita e non affiancata.
-  usa debug android
+  usa debug "$di_debug"
   firma "app.$tipo" "gradle.$tipo" || errore "firma di debug $tipo"
   rifiuta "è firmato da $(tr -d : < debug.sha256 | tr A-F a-f)" verifica "gradle.$tipo"
-  usa upload 'pass word$1'
+  usa upload "$segreta"
   firma "app.$tipo" "nuovo.$tipo" || errore "firma di un $tipo senza firma"
   verifica "nuovo.$tipo" || errore "verifica di un $tipo senza firma precedente"
   firma "gradle.$tipo" "firmato.$tipo" || errore "firma $tipo"
@@ -81,9 +84,10 @@ for tipo in apk aab; do
 done
 # Un secondo firmatario, come se jarsigner avesse aggiunto la sua firma a quella di Gradle.
 cp gradle.aab due.aab
-jarsigner -keystore upload.p12 -storepass 'pass word$1' -sigfile DUE -digestalg SHA-256 due.aab upload > /dev/null 2>&1
+jarsigner -keystore upload.p12 -storepass "$segreta" -sigfile DUE -digestalg SHA-256 due.aab upload > /dev/null 2>&1
 rifiuta 'è firmato da' verifica due.aab
 echo no > app.zip
 rifiuta 'non è un APK' firma app.zip no.zip
 [ -z "$(ls -A runner)" ] || errore "restano file temporanei: $(ls -A runner)"
+finito=1
 echo "android_firma.sh, android_verifica.sh e android_manifest.sh ok"

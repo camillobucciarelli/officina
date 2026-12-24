@@ -384,4 +384,4 @@ Il chiamante concede `contents: write` e passa per nome tutti i segreti, anche q
 
 - Il primo AAB di un'app si carica a mano dalla Play Console: è nell'artefatto `android-store` della run.
 - Finché l'app è in bozza nella Play Console, Play accetta solo release `draft`: lo script lo rileva e lascia una bozza da pubblicare a mano, con un avviso.
-- `store` si può rilanciare: se il `versionCode` è già in un track non cambia nulla, se è più basso di quello del track si ferma con un avviso. Con "Re-run failed jobs" l'AAB è lo stesso; se si rilancia `build` i byte cambiano, e se quel `versionCode` è già su Play o su R2 serve un nuovo tag.
+- `store` si può rilanciare: se il `versionCode` è già in un track non cambia nulla, se è più basso di quello del track si ferma con un avviso. Con "Re-run failed jobs" l'AAB è lo stesso; se si rilanciano `build` o `firma` i byte cambiano, e se quel `versionCode` è già su Play o su R2 serve un nuovo tag.
