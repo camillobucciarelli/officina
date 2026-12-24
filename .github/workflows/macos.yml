@@ -56,7 +56,7 @@ defaults:
 jobs:
   # Compila, firma e notarizza il DMG. Non pubblica nulla: consegna i file a `pubblica`.
   site:
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: macos-26 # immagine fissa, come in pr.yml: `macos-latest` cambia da solo
     timeout-minutes: 120
     permissions:
       contents: read
@@ -101,7 +101,7 @@ jobs:
           persist-credentials: false
       - name: Versione, numero di build e canale dal tag
         run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
-      # Nessuna cache su GitHub: sul Mac self-hosted l'SDK resta nella cartella degli strumenti del runner.
+      # Nessuna cache: qui passano le chiavi dell'app, e l'SDK non deve venire da un altro workflow.
       - if: hashFiles('pubspec.yaml') != ''
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
@@ -206,7 +206,7 @@ jobs:
 
   # Indipendente da `site`: ognuno dei due può fallire e ripartire da solo.
   store:
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: macos-26 # immagine fissa, come in pr.yml: `macos-latest` cambia da solo
     timeout-minutes: 90
     environment: app-store
     permissions:
@@ -246,7 +246,7 @@ jobs:
           persist-credentials: false
       - name: Versione, numero di build e canale dal tag
         run: .officina/script/release/tag.sh "$TAG" >> "$GITHUB_ENV"
-      # Nessuna cache su GitHub: sul Mac self-hosted l'SDK resta nella cartella degli strumenti del runner.
+      # Nessuna cache: qui passano le chiavi dell'app, e l'SDK non deve venire da un altro workflow.
       - if: hashFiles('pubspec.yaml') != ''
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:

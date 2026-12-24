@@ -41,7 +41,7 @@ Il contatore unico di un'app, comune a tutte le versioni e a tutti i Canali. Non
 _Avoid_: build counter, versionCode, run number
 
 **Firma**:
-Il passo che usa le chiavi dell'app. Avviene solo sulla macchina self-hosted e mai con codice di una PR.
+Il passo che usa le chiavi dell'app. Avviene solo in una Release, anche su runner hosted effimeri, e mai con codice di una PR.
 _Avoid_: signing, codesign
 
 ### Sito
