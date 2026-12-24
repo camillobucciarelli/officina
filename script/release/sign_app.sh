@@ -29,7 +29,8 @@ elif [ -n "$extension_profile" ]; then
 fi
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+trap 'esito=$?; rm -rf "$tmp"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
 bundle_id() { /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist"; }
 group=$(bundle_id "$app")
 
@@ -73,3 +74,4 @@ find "$app/Contents" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '
   codesign --force --options runtime --timestamp --sign "$identity" --entitlements "$tmp/extension.plist" "$extension"
 codesign --force --options runtime --timestamp --sign "$identity" --entitlements "$tmp/app.plist" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
+finito=1

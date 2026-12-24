@@ -35,9 +35,11 @@ while IFS= read -r manifest; do
 done < <(find "$app" -name PrivacyInfo.xcprivacy)
 
 entitlements=$(mktemp)
-trap 'rm -f "$entitlements"' EXIT
+finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale solo una fine dichiarata
+trap 'esito=$?; rm -f "$entitlements"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
 codesign -d --entitlements - --xml "$app" > "$entitlements" 2> /dev/null || fail "$app is not signed"
 [ "$(value com.apple.security.app-sandbox "$entitlements")" = true ] || fail "The App Sandbox is off"
 lookup=$(keys "$entitlements" | grep 'mach-lookup' | paste -sd , -) || true
 [ -z "$lookup" ] || fail "Sparkle's mach-lookup exceptions in the entitlements: $lookup"
 echo "store_bundle_check.sh ok"
+finito=1
