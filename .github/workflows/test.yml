@@ -44,8 +44,10 @@ jobs:
           echo "$SHA256  actionlint.tar.gz" | sha256sum -c
           tar xzf actionlint.tar.gz actionlint
           cd "$GITHUB_WORKSPACE"
-          # Sintassi valida che actionlint 1.7.12 non conosce ancora: `queue` in `concurrency` e due campi del contesto `job`.
+          # Sintassi valida che actionlint 1.7.12 non conosce ancora: `queue` in `concurrency`, due campi del contesto `job`
+          # e il runner hosted `xcode-27`.
           "$RUNNER_TEMP/actionlint" \
+            -ignore '^label "xcode-27" is unknown' \
             -ignore '^unexpected key "queue" for "concurrency" section' \
             -ignore '^property "workflow_(repository|sha)" is not defined in object type'
       - name: Test dello script gitleaks del Gate PR
