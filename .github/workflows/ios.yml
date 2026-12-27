@@ -33,7 +33,7 @@ defaults:
 jobs:
   # L'unico job che esegue codice dell'app: non riceve la chiave di App Store Connect.
   build:
-    runs-on: macos-26 # immagine fissa, come in pr.yml: `macos-latest` cambia da solo
+    runs-on: xcode-27 # come in pr.yml: da aprile 2027 App Store Connect vuole l'SDK iOS 27, e macos-26 ha solo Xcode 26
     timeout-minutes: 90
     permissions:
       contents: read
@@ -93,7 +93,7 @@ jobs:
   # Su una macchina nuova, con i soli script di officina. Se fallisce si rilancia da solo, senza ricompilare.
   store:
     needs: build
-    runs-on: macos-26 # immagine fissa, come in pr.yml: `macos-latest` cambia da solo
+    runs-on: xcode-27 # come in pr.yml: da aprile 2027 App Store Connect vuole l'SDK iOS 27, e macos-26 ha solo Xcode 26
     timeout-minutes: 60
     environment: app-store
     permissions:

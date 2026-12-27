@@ -227,7 +227,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(needs.changes.outputs.platforms) }}
-    runs-on: ${{ fromJSON('{"android":"ubuntu-latest","ios":"macos-26","macos":"macos-26","windows":"windows-2022","linux":"ubuntu-latest"}')[matrix.platform] }}
+    runs-on: ${{ fromJSON('{"android":"ubuntu-latest","ios":"xcode-27","macos":"macos-26","windows":"windows-2022","linux":"ubuntu-latest"}')[matrix.platform] }}
     timeout-minutes: 60
     defaults:
       run:

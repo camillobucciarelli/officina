@@ -18,7 +18,7 @@ Per `changes` è codice nativo ogni file in `android/`, `ios/`, `macos/`, `windo
 | Piattaforma | Runner | Comando standard |
 | --- | --- | --- |
 | `android` | `ubuntu-latest`, JDK 17 | `flutter build apk --debug` |
-| `ios` | `macos-26` | `flutter build ios --release --no-codesign` |
+| `ios` | `xcode-27` | `flutter build ios --release --no-codesign` |
 | `macos` | `macos-26` | `flutter build macos --release`, con la firma disattivata |
 | `windows` | `windows-2022` | `flutter build windows --release` |
 | `linux` | `ubuntu-latest` | `flutter build linux --release` |
@@ -366,7 +366,7 @@ Chiavi R2 e regole sono quelle di [Pubblicazione](#pubblicazione-pubblicash), co
 
 ## iOS (`ios.yml`)
 
-`.github/workflows/ios.yml` carica l'app su App Store Connect (TestFlight) dal tag creato da `versione`, unico input. I job, su runner hosted `macos-26`:
+`.github/workflows/ios.yml` carica l'app su App Store Connect (TestFlight) dal tag creato da `versione`, unico input. I job, su runner hosted `xcode-27` (App Store Connect chiede l'SDK iOS 27 da aprile 2027; `macos-26` ha solo Xcode 26):
 
 - `build`: compila l'archivio senza firma e lo firma ad hoc con gli entitlement del progetto. È l'unico che esegue codice dell'app e non riceve la chiave di App Store Connect.
 - `store`: su una macchina nuova esporta l'IPA, controlla che contenga tutti gli entitlement del progetto e lo carica. Certificato e profili li crea e li gestisce Apple con la chiave API: nessun certificato nei segreti.
