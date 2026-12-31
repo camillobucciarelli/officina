@@ -1,0 +1,11 @@
+# Aggiornamenti settimanali delle action, tutti in una PR. Gli strumenti scaricati dagli script (Sparkle, gitleaks,
+# actionlint) Dependabot non li vede: si aggiornano a mano.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']

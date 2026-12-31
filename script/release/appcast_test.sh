@@ -10,10 +10,10 @@ fails() { if "$@" > /dev/null 2>&1; then echo "passed but should fail: $*"; exit
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if [ -z "${SPARKLE_BIN:-}" ]; then
-  # The archive and checksum of Sparkle's Package.swift, 2.11.0: the same as appcast.sh.
+  # The archive and checksum of Sparkle's Package.swift, 2.11.2: the same as appcast.sh.
   curl -fsSL --retry 3 -o "$work/sparkle.zip" \
-    https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip
-  echo "f5328479d1cc4474e22ee872b4bba05f1db736490aedf9edfa50cf07f98a6c15  $work/sparkle.zip" | shasum -a 256 -c - > /dev/null
+    https://github.com/sparkle-project/Sparkle/releases/download/2.11.2/Sparkle-for-Swift-Package-Manager.zip
+  echo "0510ce38ba0f7404ea1898c90eb6126990f995fca74e6d0e6145651e5896fa68  $work/sparkle.zip" | shasum -a 256 -c - > /dev/null
   ditto -x -k "$work/sparkle.zip" "$work/sparkle"
   export SPARKLE_BIN="$work/sparkle/bin"
 fi
