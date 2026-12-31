@@ -83,7 +83,7 @@ jobs:
           echo "::error::Download apt fallito per tre volte."
           exit 1
       # Versione da .fvmrc, unica fonte: la action lo legge direttamente (jq '.flutter').
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version-file: .fvmrc
@@ -125,7 +125,7 @@ jobs:
         env:
           PACCHETTI: ${{ inputs.linux-packages }}
         run: *apt
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version-file: .fvmrc
@@ -150,7 +150,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version-file: .fvmrc
@@ -199,7 +199,7 @@ jobs:
       # flutter-action scompatta l'SDK con unzip, che su Windows può mancare.
       - name: unzip per Git Bash
         run: command -v unzip || choco install unzip -y --no-progress
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version-file: .fvmrc
@@ -252,7 +252,7 @@ jobs:
       - name: unzip per Git Bash
         if: matrix.platform == 'windows'
         run: command -v unzip || choco install unzip -y --no-progress
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version-file: .fvmrc
@@ -287,7 +287,7 @@ jobs:
           fetch-depth: 0 # gitleaks scorre la storia
       # La action diretta e non il workflow riusabile di osv-scanner: quello chiede
       # `security-events: write`, che qui non c'è. Fallisce su ogni vulnerabilità nota del lockfile.
-      - uses: google/osv-scanner-action/osv-scanner-action@0e457b42d0120153c352875e9b758b1e5c58c7e5 # v2.7.1
+      - uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
           scan-args: |-
             --lockfile=pubspec.lock

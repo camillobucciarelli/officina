@@ -24,10 +24,10 @@ finito= # bash 3.2 con un trap EXIT esce con 0 dopo un errore di `set -u`: vale 
 trap 'esito=$?; rm -rf "$work" "$tools"; [ -n "$finito" ] || exit $((esito ? esito : 1))' EXIT
 bin=${SPARKLE_BIN:-$tools/sparkle/bin}
 if [ -z "${SPARKLE_BIN:-}" ]; then
-  # The archive and checksum of Sparkle's Package.swift, 2.11.0.
+  # The archive and checksum of Sparkle's Package.swift, 2.11.2.
   curl -fsSL --retry 3 -o "$tools/sparkle.zip" \
-    https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip
-  echo "f5328479d1cc4474e22ee872b4bba05f1db736490aedf9edfa50cf07f98a6c15  $tools/sparkle.zip" | shasum -a 256 -c - > /dev/null
+    https://github.com/sparkle-project/Sparkle/releases/download/2.11.2/Sparkle-for-Swift-Package-Manager.zip
+  echo "0510ce38ba0f7404ea1898c90eb6126990f995fca74e6d0e6145651e5896fa68  $tools/sparkle.zip" | shasum -a 256 -c - > /dev/null
   ditto -x -k "$tools/sparkle.zip" "$tools/sparkle"
 fi
 cp "$dmg" "$work/"
